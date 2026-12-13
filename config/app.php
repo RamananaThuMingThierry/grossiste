@@ -13,7 +13,9 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'AntaStock'),
+
+    'version' => env('APP_VERSION', '0.0.0'),
 
     /*
     |--------------------------------------------------------------------------
