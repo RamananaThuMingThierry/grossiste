@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AdminSettingsController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\UserManagementController;
+use App\Http\Controllers\Api\V1\WarehouseManagementController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -38,4 +39,19 @@ Route::middleware('auth:sanctum')->prefix('admin/users')->group(function (): voi
     Route::put('/', [UserManagementController::class, 'update'])->middleware('permission:users.update');
     Route::delete('/', [UserManagementController::class, 'destroy'])->middleware('permission:users.delete');
     Route::post('/restore', [UserManagementController::class, 'restore'])->middleware('permission:users.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/warehouses')->group(function (): void {
+    Route::get('/', [WarehouseManagementController::class, 'index'])->middleware('permission:warehouses.view');
+    Route::post('/', [WarehouseManagementController::class, 'store'])->middleware('permission:warehouses.create');
+    Route::put('/', [WarehouseManagementController::class, 'update'])->middleware('permission:warehouses.update');
+    Route::delete('/', [WarehouseManagementController::class, 'destroy'])->middleware('permission:warehouses.delete');
+    Route::post('/restore', [WarehouseManagementController::class, 'restore'])->middleware('permission:warehouses.restore');
+    Route::get('/details', [WarehouseManagementController::class, 'show'])->middleware('permission:warehouses.view');
+    Route::get('/assignment-options', [WarehouseManagementController::class, 'assignmentOptions'])
+        ->middleware('permission:warehouses.assign_users');
+    Route::put('/users', [WarehouseManagementController::class, 'assignUsers'])
+        ->middleware('permission:warehouses.assign_users');
+    Route::delete('/users', [WarehouseManagementController::class, 'removeUser'])
+        ->middleware('permission:warehouses.assign_users');
 });

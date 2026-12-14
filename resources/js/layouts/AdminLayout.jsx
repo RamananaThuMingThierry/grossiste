@@ -4,6 +4,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
 const navigationItems = [
     { to: "/admin/dashboard", label: "Tableau de bord", icon: "dashboard" },
+    { to: "/admin/warehouses", label: "Entrepôts", icon: "warehouse" },
     { to: "/admin/users", label: "Utilisateurs", icon: "users" },
     { to: "/admin/settings", label: "Paramétrage", icon: "settings" },
 ];
@@ -29,6 +30,12 @@ function NavigationIcon({ name, className = "h-5 w-5" }) {
                 <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                 <circle cx="10" cy="7" r="4" />
                 <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+            </>
+        ),
+        warehouse: (
+            <>
+                <path d="M3 10 12 4l9 6v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+                <path d="M9 21v-7h6v7M7 10h.01M12 10h.01M17 10h.01" />
             </>
         ),
         logout: (

@@ -3,6 +3,8 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { AdminDashboardPage } from "../features/admin/AdminDashboardPage";
 import { UsersPage } from "../features/admin/UsersPage";
+import { WarehousesPage } from "../features/admin/WarehousesPage";
+import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
 import { LoginPage } from "../features/auth/LoginPage";
 
@@ -30,6 +32,14 @@ export const router = createBrowserRouter([
             {
                 path: "users",
                 element: <UsersPage />,
+            },
+            {
+                path: "warehouses/details",
+                element: <WarehouseDetailsPage />,
+            },
+            {
+                path: "warehouses",
+                element: <WarehousesPage />,
             },
         ],
     },

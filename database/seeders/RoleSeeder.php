@@ -42,6 +42,8 @@ class RoleSeeder extends Seeder
             PermissionEnum::WAREHOUSES_VIEW,
             PermissionEnum::WAREHOUSES_CREATE,
             PermissionEnum::WAREHOUSES_UPDATE,
+            PermissionEnum::WAREHOUSES_DELETE,
+            PermissionEnum::WAREHOUSES_RESTORE,
             PermissionEnum::WAREHOUSES_ASSIGN_USERS,
             PermissionEnum::COMPANY_VIEW,
             PermissionEnum::COMPANY_UPDATE,
