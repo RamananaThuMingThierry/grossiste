@@ -6,6 +6,7 @@ import { UsersPage } from "../features/admin/UsersPage";
 import { WarehousesPage } from "../features/admin/WarehousesPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
+import { AuditLogsPage } from "../features/admin/AuditLogsPage";
 import { LoginPage } from "../features/auth/LoginPage";
 
 export const router = createBrowserRouter([
@@ -32,6 +33,10 @@ export const router = createBrowserRouter([
             {
                 path: "users",
                 element: <UsersPage />,
+            },
+            {
+                path: "audit-logs",
+                element: <AuditLogsPage />,
             },
             {
                 path: "warehouses/details",

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Interfaces\AuditLogInterface;
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -15,6 +16,12 @@ class AuditLogService
     public function getAllAuditLogs(string|array|null $keys, mixed $values, array $fields = ['*'], array $relations = [], ?int $paginate = null, array $orderBy = ['id' => 'desc'])
     {
         return $this->AuditLogRepository->getAll($keys, $values, $fields, $relations, $paginate, $orderBy);
+    }
+
+    /** @param array{search?: string|null, color?: string|null, date_from?: string|null, date_to?: string|null} $filters */
+    public function paginateActivityLogs(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->AuditLogRepository->paginateActivityLogs($filters, $perPage);
     }
 
     public function getByIdAuditLog(int|string|null $id, array $fields = ['*'], array $relations = [])

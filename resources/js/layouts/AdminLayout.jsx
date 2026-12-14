@@ -6,6 +6,7 @@ const navigationItems = [
     { to: "/admin/dashboard", label: "Tableau de bord", icon: "dashboard" },
     { to: "/admin/warehouses", label: "Entrepôts", icon: "warehouse" },
     { to: "/admin/users", label: "Utilisateurs", icon: "users" },
+    { to: "/admin/audit-logs", label: "Journal d’activité", icon: "activity" },
     { to: "/admin/settings", label: "Paramétrage", icon: "settings" },
 ];
 
@@ -30,6 +31,11 @@ function NavigationIcon({ name, className = "h-5 w-5" }) {
                 <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                 <circle cx="10" cy="7" r="4" />
                 <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+            </>
+        ),
+        activity: (
+            <>
+                <path d="M3 12h4l3-8 4 16 3-8h4" />
             </>
         ),
         warehouse: (

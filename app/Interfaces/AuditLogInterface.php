@@ -3,6 +3,7 @@
 namespace App\Interfaces;
 
 use App\Models\AuditLog;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 interface AuditLogInterface
 {
@@ -15,4 +16,7 @@ interface AuditLogInterface
     public function create(array $data): ?AuditLog;
 
     public function delete(AuditLog $log): void;
+
+    /** @param array{search?: string|null, color?: string|null, date_from?: string|null, date_to?: string|null} $filters */
+    public function paginateActivityLogs(array $filters, int $perPage): LengthAwarePaginator;
 }

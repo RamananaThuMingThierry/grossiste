@@ -4,6 +4,8 @@ namespace App\Repositories;
 
 use App\Interfaces\AuditLogInterface;
 use App\Models\AuditLog;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class AuditLogRepository extends BaseRepository implements AuditLogInterface
 {
@@ -49,5 +51,28 @@ class AuditLogRepository extends BaseRepository implements AuditLogInterface
     public function delete(AuditLog $log): void
     {
         $log->delete();
+    }
+
+    public function paginateActivityLogs(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return AuditLog::query()
+            ->with('user')
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    foreach (['action', 'entity_type', 'method', 'route', 'message'] as $column) {
+                        $query->orWhere($column, 'like', "%{$search}%");
+                    }
+                    $query->orWhereHas('user', function (Builder $userQuery) use ($search): void {
+                        $userQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('matricule', 'like', "%{$search}%");
+                    });
+                });
+            })
+            ->when($filters['color'] ?? null, fn (Builder $query, string $color) => $query->where('color', $color))
+            ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
     }
 }
