@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,11 +15,18 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        if (app()->environment('production')) {
+            throw new RuntimeException('Le DatabaseSeeder contient des donnees de demonstration et ne peut pas etre execute en production.');
+        }
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            PermissionSeeder::class,
+            RoleSeeder::class,
+            CompanySettingsSeeder::class,
+            UserSeeder::class,
+            WarehouseSeeder::class,
+            WarehouseUserSeeder::class,
+            AuditLogSeeder::class,
         ]);
     }
 }

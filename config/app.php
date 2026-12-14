@@ -17,6 +17,10 @@ return [
 
     'version' => env('APP_VERSION', '0.0.0'),
 
+    'seeder_admin_email' => env('SEEDER_ADMIN_EMAIL'),
+
+    'seeder_admin_password' => env('SEEDER_ADMIN_PASSWORD'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment
@@ -67,7 +71,7 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => 'Indian/Antananarivo',
 
     /*
     |--------------------------------------------------------------------------
