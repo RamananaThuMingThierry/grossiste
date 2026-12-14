@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Interfaces\WarehouseManagementInterface;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Models\WarehouseUser;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -70,7 +71,7 @@ class WarehouseManagementRepository implements WarehouseManagementInterface
     {
         return DB::transaction(function () use ($attributes): Warehouse {
             if ($attributes['is_main']) {
-                Warehouse::query()->update(['is_main' => false]);
+                $this->unsetOtherMainWarehouses();
             }
 
             return Warehouse::query()->create($attributes)->loadCount('users');
@@ -81,9 +82,7 @@ class WarehouseManagementRepository implements WarehouseManagementInterface
     {
         return DB::transaction(function () use ($warehouse, $attributes): Warehouse {
             if ($attributes['is_main']) {
-                Warehouse::query()
-                    ->where('id', '!=', $warehouse->id)
-                    ->update(['is_main' => false]);
+                $this->unsetOtherMainWarehouses($warehouse->id);
             }
 
             $warehouse->fill($attributes)->save();
@@ -101,9 +100,7 @@ class WarehouseManagementRepository implements WarehouseManagementInterface
     {
         return DB::transaction(function () use ($warehouse): Warehouse {
             if ($warehouse->is_main) {
-                Warehouse::query()
-                    ->where('id', '!=', $warehouse->id)
-                    ->update(['is_main' => false]);
+                $this->unsetOtherMainWarehouses($warehouse->id);
             }
 
             $warehouse->restore();
@@ -143,18 +140,26 @@ class WarehouseManagementRepository implements WarehouseManagementInterface
     public function syncUsers(Warehouse $warehouse, array $userIds, int $assignedBy): void
     {
         DB::transaction(function () use ($warehouse, $userIds, $assignedBy): void {
-            $currentUsers = $warehouse->users()->get()->keyBy('id');
-            $assignments = [];
+            $assignments = WarehouseUser::query()
+                ->where('warehouse_id', $warehouse->id)
+                ->get()
+                ->keyBy('user_id');
 
             foreach ($userIds as $userId) {
-                $assignments[$userId] = [
-                    'is_default' => $currentUsers->get($userId)?->pivot->is_default ?? false,
+                $assignment = $assignments->get($userId) ?? new WarehouseUser([
+                    'warehouse_id' => $warehouse->id,
+                    'user_id' => $userId,
+                ]);
+                $assignment->fill([
+                    'is_default' => $assignment->is_default ?? false,
                     'is_active' => true,
                     'assigned_by' => $assignedBy,
-                ];
+                ])->save();
             }
 
-            $warehouse->users()->sync($assignments);
+            $assignments
+                ->reject(fn (WarehouseUser $assignment): bool => in_array($assignment->user_id, $userIds, true))
+                ->each(fn (WarehouseUser $assignment) => $assignment->delete());
         });
     }
 
@@ -165,6 +170,21 @@ class WarehouseManagementRepository implements WarehouseManagementInterface
 
     public function removeUser(Warehouse $warehouse, int $userId): void
     {
-        $warehouse->users()->detach($userId);
+        WarehouseUser::query()
+            ->where('warehouse_id', $warehouse->id)
+            ->where('user_id', $userId)
+            ->firstOrFail()
+            ->delete();
+    }
+
+    private function unsetOtherMainWarehouses(?int $exceptWarehouseId = null): void
+    {
+        Warehouse::query()
+            ->where('is_main', true)
+            ->when($exceptWarehouseId !== null, fn (Builder $query) => $query->whereKeyNot($exceptWarehouseId))
+            ->get()
+            ->each(function (Warehouse $warehouse): void {
+                $warehouse->fill(['is_main' => false])->save();
+            });
     }
 }

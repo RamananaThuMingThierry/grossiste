@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Observers;
+
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\CompanySetting;
+use App\Models\PackagingType;
+use App\Models\Role;
+use App\Models\RoleHasPermission;
+use App\Models\Unit;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Models\WarehouseUser;
+use App\Services\AuditLogService;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+
+class ActivityLogObserver
+{
+    public function __construct(private AuditLogService $auditLogService) {}
+
+    public function created(Model $model): void
+    {
+        $this->logModelActivity($model, 'create', array_keys($model->getAttributes()));
+    }
+
+    public function updated(Model $model): void
+    {
+        $changedFields = array_values(array_diff(
+            array_keys($model->getChanges()),
+            ['created_at', 'updated_at', 'last_login_at'],
+        ));
+
+        if ($changedFields === []) {
+            return;
+        }
+
+        $this->logModelActivity($model, 'update', $changedFields);
+    }
+
+    public function deleted(Model $model): void
+    {
+        $this->logModelActivity($model, 'delete');
+    }
+
+    public function restored(Model $model): void
+    {
+        $this->logModelActivity($model, 'restore');
+    }
+
+    /** @param list<string> $changedFields */
+    private function logModelActivity(Model $model, string $verb, array $changedFields = []): void
+    {
+        $resource = match ($model::class) {
+            User::class => 'users',
+            Warehouse::class => 'warehouses',
+            Role::class => 'roles',
+            CompanySetting::class => 'company_settings',
+            Category::class => 'categories',
+            Brand::class => 'brands',
+            Unit::class => 'units',
+            PackagingType::class => 'packaging_types',
+            WarehouseUser::class => 'warehouses',
+            RoleHasPermission::class => 'roles',
+            default => null,
+        };
+
+        if ($resource === null) {
+            return;
+        }
+
+        $request = request();
+        if (! $request instanceof Request) {
+            return;
+        }
+
+        $isWarehouseUser = $model instanceof WarehouseUser;
+        $isRolePermission = $model instanceof RoleHasPermission;
+        $action = match (true) {
+            $isWarehouseUser => 'warehouses.'.($verb === 'delete' ? 'remove_user' : 'assign_users'),
+            $isRolePermission => 'roles.assign_permissions',
+            default => $resource.'.'.$verb,
+        };
+        $entityId = match (true) {
+            $isWarehouseUser => $model->warehouse_id,
+            $isRolePermission => $model->role_id,
+            default => $model->getKey(),
+        };
+        $entityType = match (true) {
+            $isWarehouseUser => Warehouse::class,
+            $isRolePermission => Role::class,
+            default => $model::class,
+        };
+        $metadata = match (true) {
+            $isWarehouseUser => ['user_id' => $model->user_id, 'changed_fields' => $changedFields],
+            $isRolePermission => ['permission_id' => $model->permission_id],
+            default => ['changed_fields' => $changedFields],
+        };
+
+        $this->auditLogService->logSuccess(
+            $request,
+            $action,
+            'Opération effectuée : '.$action,
+            auth()->user(),
+            $entityType,
+            $entityId,
+            null,
+            array_filter($metadata, fn (mixed $value): bool => $value !== [] && $value !== null),
+        );
+    }
+}

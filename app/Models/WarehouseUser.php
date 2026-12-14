@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 
-class WarehouseUser extends Model
+class WarehouseUser extends Pivot
 {
     use HasEncryptedId;
+
+    public $incrementing = true;
 
     protected $fillable = [
         'warehouse_id',

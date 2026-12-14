@@ -34,6 +34,7 @@ class Warehouse extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'warehouse_users')
+            ->using(WarehouseUser::class)
             ->withPivot(['is_default', 'is_active', 'assigned_by'])
             ->withTimestamps();
     }

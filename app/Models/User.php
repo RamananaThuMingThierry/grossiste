@@ -52,6 +52,7 @@ class User extends Authenticatable
     public function warehouses(): BelongsToMany
     {
         return $this->belongsToMany(Warehouse::class, 'warehouse_users')
+            ->using(WarehouseUser::class)
             ->withPivot(['is_default', 'is_active', 'assigned_by'])
             ->withTimestamps();
     }

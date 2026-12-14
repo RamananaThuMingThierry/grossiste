@@ -4,6 +4,8 @@ import { AdminLayout } from "../layouts/AdminLayout";
 import { AdminDashboardPage } from "../features/admin/AdminDashboardPage";
 import { UsersPage } from "../features/admin/UsersPage";
 import { WarehousesPage } from "../features/admin/WarehousesPage";
+import { CategoriesPage } from "../features/admin/CategoriesPage";
+import { CategoryDetailsPage } from "../features/admin/CategoryDetailsPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
 import { AuditLogsPage } from "../features/admin/AuditLogsPage";
@@ -45,6 +47,14 @@ export const router = createBrowserRouter([
             {
                 path: "warehouses",
                 element: <WarehousesPage />,
+            },
+            {
+                path: "categories/details",
+                element: <CategoryDetailsPage />,
+            },
+            {
+                path: "categories",
+                element: <CategoriesPage />,
             },
         ],
     },

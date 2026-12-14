@@ -3,9 +3,9 @@
 use App\Http\Controllers\Api\V1\AdminSettingsController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CategoryManagementController;
 use App\Http\Controllers\Api\V1\UserManagementController;
 use App\Http\Controllers\Api\V1\WarehouseManagementController;
-use App\Http\Middleware\AuditActivityMiddleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -16,7 +16,7 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-Route::middleware(['auth:sanctum', AuditActivityMiddleware::class])->prefix('admin/settings')->group(function (): void {
+Route::middleware('auth:sanctum')->prefix('admin/settings')->group(function (): void {
     Route::get('/company', [AdminSettingsController::class, 'showCompany'])
         ->middleware('permission:company.view');
     Route::put('/company', [AdminSettingsController::class, 'updateCompany'])
@@ -35,7 +35,7 @@ Route::middleware(['auth:sanctum', AuditActivityMiddleware::class])->prefix('adm
         ->middleware('permission:permissions.view');
 });
 
-Route::middleware(['auth:sanctum', AuditActivityMiddleware::class])->prefix('admin/users')->group(function (): void {
+Route::middleware('auth:sanctum')->prefix('admin/users')->group(function (): void {
     Route::get('/', [UserManagementController::class, 'index'])->middleware('permission:users.view');
     Route::post('/', [UserManagementController::class, 'store'])->middleware('permission:users.create');
     Route::put('/', [UserManagementController::class, 'update'])->middleware('permission:users.update');
@@ -43,7 +43,7 @@ Route::middleware(['auth:sanctum', AuditActivityMiddleware::class])->prefix('adm
     Route::post('/restore', [UserManagementController::class, 'restore'])->middleware('permission:users.restore');
 });
 
-Route::middleware(['auth:sanctum', AuditActivityMiddleware::class])->prefix('admin/warehouses')->group(function (): void {
+Route::middleware('auth:sanctum')->prefix('admin/warehouses')->group(function (): void {
     Route::get('/', [WarehouseManagementController::class, 'index'])->middleware('permission:warehouses.view');
     Route::post('/', [WarehouseManagementController::class, 'store'])->middleware('permission:warehouses.create');
     Route::put('/', [WarehouseManagementController::class, 'update'])->middleware('permission:warehouses.update');
@@ -56,6 +56,15 @@ Route::middleware(['auth:sanctum', AuditActivityMiddleware::class])->prefix('adm
         ->middleware('permission:warehouses.assign_users');
     Route::delete('/users', [WarehouseManagementController::class, 'removeUser'])
         ->middleware('permission:warehouses.assign_users');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/categories')->group(function (): void {
+    Route::get('/', [CategoryManagementController::class, 'index'])->middleware('permission:categories.view');
+    Route::get('/details', [CategoryManagementController::class, 'details'])->middleware('permission:categories.view');
+    Route::post('/', [CategoryManagementController::class, 'store'])->middleware('permission:categories.create');
+    Route::put('/', [CategoryManagementController::class, 'update'])->middleware('permission:categories.update');
+    Route::delete('/', [CategoryManagementController::class, 'destroy'])->middleware('permission:categories.delete');
+    Route::post('/restore', [CategoryManagementController::class, 'restore'])->middleware('permission:categories.restore');
 });
 
 Route::middleware(['auth:sanctum', 'permission:audit_logs.view'])->prefix('admin/audit-logs')->group(function (): void {

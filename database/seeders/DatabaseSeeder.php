@@ -26,6 +26,10 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             WarehouseSeeder::class,
             WarehouseUserSeeder::class,
+            CategorySeeder::class,
+            BrandSeeder::class,
+            UnitSeeder::class,
+            PackagingTypeSeeder::class,
             AuditLogSeeder::class,
         ]);
     }

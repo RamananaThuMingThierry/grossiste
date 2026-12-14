@@ -33,6 +33,34 @@ enum PermissionEnum: string
     case WAREHOUSES_RESTORE = 'warehouses.restore';
     case WAREHOUSES_ASSIGN_USERS = 'warehouses.assign_users';
 
+    // Categories
+    case CATEGORIES_VIEW = 'categories.view';
+    case CATEGORIES_CREATE = 'categories.create';
+    case CATEGORIES_UPDATE = 'categories.update';
+    case CATEGORIES_DELETE = 'categories.delete';
+    case CATEGORIES_RESTORE = 'categories.restore';
+
+    // Brands
+    case BRANDS_VIEW = 'brands.view';
+    case BRANDS_CREATE = 'brands.create';
+    case BRANDS_UPDATE = 'brands.update';
+    case BRANDS_DELETE = 'brands.delete';
+    case BRANDS_RESTORE = 'brands.restore';
+
+    // Units
+    case UNITS_VIEW = 'units.view';
+    case UNITS_CREATE = 'units.create';
+    case UNITS_UPDATE = 'units.update';
+    case UNITS_DELETE = 'units.delete';
+    case UNITS_RESTORE = 'units.restore';
+
+    // Packaging types
+    case PACKAGING_TYPES_VIEW = 'packaging_types.view';
+    case PACKAGING_TYPES_CREATE = 'packaging_types.create';
+    case PACKAGING_TYPES_UPDATE = 'packaging_types.update';
+    case PACKAGING_TYPES_DELETE = 'packaging_types.delete';
+    case PACKAGING_TYPES_RESTORE = 'packaging_types.restore';
+
     // Company
     case COMPANY_VIEW = 'company.view';
     case COMPANY_UPDATE = 'company.update';
