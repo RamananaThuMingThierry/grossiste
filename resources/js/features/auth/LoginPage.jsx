@@ -1,19 +1,19 @@
 import React, { useState } from "react";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
 
 export function LoginPage() {
+    const navigate = useNavigate();
     const [matricule, setMatricule] = useState("");
     const [password, setPassword] = useState("");
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
-    const [authenticatedUser, setAuthenticatedUser] = useState(null);
 
     async function handleSubmit(event) {
         event.preventDefault();
         setIsSubmitting(true);
         setErrorMessage("");
-        setAuthenticatedUser(null);
 
         try {
             await axios.get("/sanctum/csrf-cookie");
@@ -23,7 +23,7 @@ export function LoginPage() {
                 password,
             });
 
-            setAuthenticatedUser(response.data.user);
+            navigate("/admin/dashboard", { replace: true });
             setPassword("");
         } catch (error) {
             const validationMessage = error.response?.data?.errors?.matricule?.[0];
@@ -50,15 +50,7 @@ export function LoginPage() {
                                 <p className="mt-3 text-base leading-7 text-slate-600">Connectez-vous à votre espace de gestion des stocks.</p>
                             </div>
 
-                            {authenticatedUser ? (
-                                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5" role="status">
-                                    <p className="font-semibold text-emerald-900">Connexion réussie</p>
-                                    <p className="mt-1 text-sm text-emerald-800">
-                                        Bienvenue, {authenticatedUser.name}. Votre session est ouverte.
-                                    </p>
-                                </div>
-                            ) : (
-                                <form onSubmit={handleSubmit} className="space-y-5">
+                            <form onSubmit={handleSubmit} className="space-y-5">
                                     {errorMessage && (
                                         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
                                             {errorMessage}
@@ -121,8 +113,7 @@ export function LoginPage() {
                                         {isSubmitting ? "Connexion en cours…" : "Se connecter"}
                                         {!isSubmitting && <span aria-hidden="true">→</span>}
                                     </button>
-                                </form>
-                            )}
+                            </form>
 
                         </div>
                     </div>

@@ -1,0 +1,360 @@
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+
+const navigationItems = [
+    { to: "/admin/dashboard", label: "Tableau de bord", icon: "dashboard" },
+    { to: "/admin/users", label: "Utilisateurs", icon: "users" },
+    { to: "/admin/settings", label: "Paramétrage", icon: "settings" },
+];
+
+function NavigationIcon({ name, className = "h-5 w-5" }) {
+    const iconPaths = {
+        dashboard: (
+            <>
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="5" rx="1.5" />
+                <rect x="14" y="12" width="7" height="9" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            </>
+        ),
+        settings: (
+            <>
+                <circle cx="12" cy="12" r="3" />
+                <path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" />
+            </>
+        ),
+        users: (
+            <>
+                <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="10" cy="7" r="4" />
+                <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+            </>
+        ),
+        logout: (
+            <>
+                <path d="M10 17l5-5-5-5M15 12H3" />
+                <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+            </>
+        ),
+        menu: (
+            <>
+                <path d="M4 6h16M4 12h16M4 18h16" />
+            </>
+        ),
+        close: (
+            <>
+                <path d="m18 6-12 12M6 6l12 12" />
+            </>
+        ),
+    };
+
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={className}
+            aria-hidden="true"
+        >
+            {iconPaths[name]}
+        </svg>
+    );
+}
+
+export function AdminLayout() {
+    const navigate = useNavigate();
+    const [user, setUser] = useState(null);
+    const [currentTime, setCurrentTime] = useState(() => new Date());
+    const [isLoading, setIsLoading] = useState(true);
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+    const [isLogoutConfirmationOpen, setIsLogoutConfirmationOpen] = useState(false);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const [errorMessage, setErrorMessage] = useState("");
+
+    useEffect(() => {
+        const intervalId = window.setInterval(() => {
+            setCurrentTime(new Date());
+        }, 1000);
+
+        return () => window.clearInterval(intervalId);
+    }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        axios
+            .get("/api/user")
+            .then(({ data }) => {
+                if (isMounted) {
+                    setUser(data);
+                }
+            })
+            .catch((error) => {
+                if (!isMounted) {
+                    return;
+                }
+
+                if ([401, 419].includes(error.response?.status)) {
+                    navigate("/login", { replace: true });
+                    return;
+                }
+
+                setErrorMessage("Impossible de charger votre session. Réessayez.");
+            })
+            .finally(() => {
+                if (isMounted) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [navigate]);
+
+    useEffect(() => {
+        if (!isLogoutConfirmationOpen) {
+            return undefined;
+        }
+
+        function handleEscape(event) {
+            if (event.key === "Escape" && !isLoggingOut) {
+                setIsLogoutConfirmationOpen(false);
+                setErrorMessage("");
+            }
+        }
+
+        window.addEventListener("keydown", handleEscape);
+
+        return () => window.removeEventListener("keydown", handleEscape);
+    }, [isLogoutConfirmationOpen, isLoggingOut]);
+
+    async function handleLogout() {
+        setIsLoggingOut(true);
+        setErrorMessage("");
+
+        try {
+            await axios.post("/api/logout");
+            navigate("/login", { replace: true });
+        } catch {
+            setErrorMessage("La déconnexion a échoué. Réessayez.");
+            setIsLoggingOut(false);
+        }
+    }
+
+    if (isLoading) {
+        return (
+            <main className="flex min-h-screen items-center justify-center bg-slate-100 text-sm font-medium text-slate-600">
+                Chargement de votre espace…
+            </main>
+        );
+    }
+
+    if (!user) {
+        return (
+            <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-100 px-6 text-center">
+                <p className="text-sm text-slate-600" role="alert">{errorMessage}</p>
+                <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900"
+                >
+                    Réessayer
+                </button>
+            </main>
+        );
+    }
+
+    const userInitial = user.name?.trim()?.charAt(0)?.toUpperCase() ?? "U";
+    const formattedDate = new Intl.DateTimeFormat("fr-FR", {
+        weekday: "long",
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+    })
+        .formatToParts(currentTime)
+        .map(({ type, value }) =>
+            ["weekday", "month"].includes(type)
+                ? `${value.charAt(0).toLocaleUpperCase("fr-FR")}${value.slice(1)}`
+                : value,
+        )
+        .join("");
+    const formattedTime = new Intl.DateTimeFormat("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+    }).format(currentTime);
+    const headerDate = `${formattedDate}, ${formattedTime}`;
+
+    return (
+        <div className="min-h-screen bg-slate-100 text-slate-900">
+            {isLogoutConfirmationOpen && (
+                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="logout-dialog-title"
+                        aria-describedby="logout-dialog-description"
+                        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl shadow-slate-950/20 sm:p-7"
+                    >
+                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-700">
+                            <NavigationIcon name="logout" className="h-6 w-6" />
+                        </div>
+                        <h2 id="logout-dialog-title" className="mt-5 text-lg font-semibold text-slate-950">
+                            Confirmer la déconnexion
+                        </h2>
+                        <p id="logout-dialog-description" className="mt-2 text-sm leading-6 text-slate-600">
+                            Voulez-vous vraiment vous déconnecter de votre espace ?
+                        </p>
+                        {errorMessage && (
+                            <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">
+                                {errorMessage}
+                            </p>
+                        )}
+                        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                            <button
+                                type="button"
+                                autoFocus
+                                disabled={isLoggingOut}
+                                onClick={() => {
+                                    setIsLogoutConfirmationOpen(false);
+                                    setErrorMessage("");
+                                }}
+                                className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                disabled={isLoggingOut}
+                                className="inline-flex h-11 items-center justify-center rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white transition hover:bg-rose-800 disabled:cursor-wait disabled:opacity-70"
+                            >
+                                {isLoggingOut ? "Déconnexion…" : "Se déconnecter"}
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            )}
+
+            {isMobileSidebarOpen && (
+                <button
+                    type="button"
+                    aria-label="Fermer le menu"
+                    onClick={() => setIsMobileSidebarOpen(false)}
+                    className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden"
+                />
+            )}
+
+            <aside
+                className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${
+                    isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
+                }`}
+            >
+                <div className="flex h-20 items-center gap-3 border-b border-slate-100 px-6">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-white">
+                        <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
+                            <path d="M3.75 20.25V8.5L12 3.75l8.25 4.75v11.75H3.75Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                            <path d="M8 20.25v-7.5h8v7.5M8 9.25h.01M12 9.25h.01M16 9.25h.01" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                    </span>
+                    <div>
+                        <p className="font-bold tracking-tight text-slate-950">AntaStock</p>
+                        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">Administration</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setIsMobileSidebarOpen(false)}
+                        className="ml-auto rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
+                        aria-label="Fermer le menu"
+                    >
+                        <NavigationIcon name="close" />
+                    </button>
+                </div>
+
+                <nav className="flex-1 space-y-1 px-4 py-6" aria-label="Navigation principale">
+                    <p className="px-3 pb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Menu principal</p>
+                    {navigationItems.map((item) => (
+                        <NavLink
+                            key={item.to}
+                            to={item.to}
+                            onClick={() => setIsMobileSidebarOpen(false)}
+                            className={({ isActive }) =>
+                                `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
+                                    isActive
+                                        ? "bg-emerald-50 text-emerald-900 ring-1 ring-inset ring-emerald-100"
+                                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
+                                }`
+                            }
+                        >
+                            <NavigationIcon name={item.icon} />
+                            {item.label}
+                        </NavLink>
+                    ))}
+                </nav>
+
+                <div className="mt-auto border-t border-slate-100 p-4">
+                    {errorMessage && (
+                        <p className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">
+                            {errorMessage}
+                        </p>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setErrorMessage("");
+                            setIsLogoutConfirmationOpen(true);
+                        }}
+                        disabled={isLoggingOut}
+                        className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60"
+                    >
+                        <NavigationIcon name="logout" />
+                        {isLoggingOut ? "Déconnexion…" : "Se déconnecter"}
+                    </button>
+                </div>
+            </aside>
+
+            <div className="flex min-h-screen flex-col lg:pl-72">
+                <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-8">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setIsMobileSidebarOpen(true)}
+                            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+                            aria-label="Ouvrir le menu"
+                        >
+                            <NavigationIcon name="menu" />
+                        </button>
+                        <p className="truncate text-sm font-semibold text-slate-800 sm:text-base" aria-label="Date et heure actuelles">
+                            {headerDate}
+                        </p>
+                    </div>
+                    <div className="ml-4 flex items-center gap-3">
+                        <div className="hidden text-right sm:block">
+                            <p className="text-sm font-semibold text-slate-800">{user.name}</p>
+                            <p className="text-xs text-slate-500">{user.matricule}</p>
+                        </div>
+                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-sm font-semibold text-white" aria-hidden="true">
+                            {userInitial}
+                        </span>
+                    </div>
+                </header>
+
+                <main className="flex flex-1 px-4 py-6 sm:px-8 sm:py-8">
+                    <div className="content-fluid">
+                        <Outlet context={{ user }} />
+                    </div>
+                </main>
+
+                <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-xs text-slate-500 sm:px-8">
+                    © {new Date().getFullYear()} AntaStock · Espace d’administration
+                </footer>
+            </div>
+        </div>
+    );
+}
