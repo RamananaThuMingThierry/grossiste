@@ -61,6 +61,13 @@ enum PermissionEnum: string
     case PACKAGING_TYPES_DELETE = 'packaging_types.delete';
     case PACKAGING_TYPES_RESTORE = 'packaging_types.restore';
 
+    // Packagings
+    case PACKAGINGS_VIEW = 'packagings.view';
+    case PACKAGINGS_CREATE = 'packagings.create';
+    case PACKAGINGS_UPDATE = 'packagings.update';
+    case PACKAGINGS_DELETE = 'packagings.delete';
+    case PACKAGINGS_RESTORE = 'packagings.restore';
+
     // Company
     case COMPANY_VIEW = 'company.view';
     case COMPANY_UPDATE = 'company.update';

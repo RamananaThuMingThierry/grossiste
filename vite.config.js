@@ -24,7 +24,7 @@ export default defineConfig({
         port: 5173,
         strictPort: true,
         hmr: {
-            host: '192.168.12.69',
+            host: '10.117.105.101',
             port: 5173,
         },
     },

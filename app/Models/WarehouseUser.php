@@ -8,6 +8,8 @@ class WarehouseUser extends Pivot
 {
     use HasEncryptedId;
 
+    protected $table = 'warehouse_users';
+
     public $incrementing = true;
 
     protected $fillable = [

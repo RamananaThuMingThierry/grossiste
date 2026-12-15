@@ -3,7 +3,11 @@
 use App\Http\Controllers\Api\V1\AdminSettingsController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BrandManagementController;
 use App\Http\Controllers\Api\V1\CategoryManagementController;
+use App\Http\Controllers\Api\V1\PackagingManagementController;
+use App\Http\Controllers\Api\V1\PackagingTypeManagementController;
+use App\Http\Controllers\Api\V1\UnitManagementController;
 use App\Http\Controllers\Api\V1\UserManagementController;
 use App\Http\Controllers\Api\V1\WarehouseManagementController;
 use Illuminate\Http\Request;
@@ -65,6 +69,38 @@ Route::middleware('auth:sanctum')->prefix('admin/categories')->group(function ()
     Route::put('/', [CategoryManagementController::class, 'update'])->middleware('permission:categories.update');
     Route::delete('/', [CategoryManagementController::class, 'destroy'])->middleware('permission:categories.delete');
     Route::post('/restore', [CategoryManagementController::class, 'restore'])->middleware('permission:categories.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/brands')->group(function (): void {
+    Route::get('/', [BrandManagementController::class, 'index'])->middleware('permission:brands.view');
+    Route::post('/', [BrandManagementController::class, 'store'])->middleware('permission:brands.create');
+    Route::put('/', [BrandManagementController::class, 'update'])->middleware('permission:brands.update');
+    Route::delete('/', [BrandManagementController::class, 'destroy'])->middleware('permission:brands.delete');
+    Route::post('/restore', [BrandManagementController::class, 'restore'])->middleware('permission:brands.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/units')->group(function (): void {
+    Route::get('/', [UnitManagementController::class, 'index'])->middleware('permission:units.view');
+    Route::post('/', [UnitManagementController::class, 'store'])->middleware('permission:units.create');
+    Route::put('/', [UnitManagementController::class, 'update'])->middleware('permission:units.update');
+    Route::delete('/', [UnitManagementController::class, 'destroy'])->middleware('permission:units.delete');
+    Route::post('/restore', [UnitManagementController::class, 'restore'])->middleware('permission:units.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-types')->group(function (): void {
+    Route::get('/', [PackagingTypeManagementController::class, 'index'])->middleware('permission:packaging_types.view');
+    Route::post('/', [PackagingTypeManagementController::class, 'store'])->middleware('permission:packaging_types.create');
+    Route::put('/', [PackagingTypeManagementController::class, 'update'])->middleware('permission:packaging_types.update');
+    Route::delete('/', [PackagingTypeManagementController::class, 'destroy'])->middleware('permission:packaging_types.delete');
+    Route::post('/restore', [PackagingTypeManagementController::class, 'restore'])->middleware('permission:packaging_types.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packagings')->group(function (): void {
+    Route::get('/', [PackagingManagementController::class, 'index'])->middleware('permission:packagings.view');
+    Route::post('/', [PackagingManagementController::class, 'store'])->middleware('permission:packagings.create');
+    Route::put('/', [PackagingManagementController::class, 'update'])->middleware('permission:packagings.update');
+    Route::delete('/', [PackagingManagementController::class, 'destroy'])->middleware('permission:packagings.delete');
+    Route::post('/restore', [PackagingManagementController::class, 'restore'])->middleware('permission:packagings.restore');
 });
 
 Route::middleware(['auth:sanctum', 'permission:audit_logs.view'])->prefix('admin/audit-logs')->group(function (): void {

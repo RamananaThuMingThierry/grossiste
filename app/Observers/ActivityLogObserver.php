@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CompanySetting;
+use App\Models\Packaging;
 use App\Models\PackagingType;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
@@ -61,6 +62,7 @@ class ActivityLogObserver
             Brand::class => 'brands',
             Unit::class => 'units',
             PackagingType::class => 'packaging_types',
+            Packaging::class => 'packagings',
             WarehouseUser::class => 'warehouses',
             RoleHasPermission::class => 'roles',
             default => null,

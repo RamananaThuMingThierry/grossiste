@@ -5,11 +5,16 @@ import { AdminDashboardPage } from "../features/admin/AdminDashboardPage";
 import { UsersPage } from "../features/admin/UsersPage";
 import { WarehousesPage } from "../features/admin/WarehousesPage";
 import { CategoriesPage } from "../features/admin/CategoriesPage";
+import { BrandsPage } from "../features/admin/BrandsPage";
+import { UnitsPage } from "../features/admin/UnitsPage";
+import { PackagingTypesPage } from "../features/admin/PackagingTypesPage";
+import { PackagingsPage } from "../features/admin/PackagingsPage";
 import { CategoryDetailsPage } from "../features/admin/CategoryDetailsPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
 import { AuditLogsPage } from "../features/admin/AuditLogsPage";
 import { LoginPage } from "../features/auth/LoginPage";
+import { AdminSectionPage } from "../features/admin/AdminSectionPage";
 
 export const router = createBrowserRouter([
     {
@@ -55,6 +60,22 @@ export const router = createBrowserRouter([
             {
                 path: "categories",
                 element: <CategoriesPage />,
+            },
+            {
+                path: "brands",
+                element: <BrandsPage />,
+            },
+            {
+                path: "units",
+                element: <UnitsPage />,
+            },
+            {
+                path: "packaging-types",
+                element: <PackagingTypesPage />,
+            },
+            {
+                path: "emballages",
+                element: <PackagingsPage />,
             },
         ],
     },

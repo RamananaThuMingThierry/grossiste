@@ -5,12 +5,17 @@ namespace App\Providers;
 use App\Interfaces\AdminSettingsInterface;
 use App\Interfaces\AuditLogInterface;
 use App\Interfaces\AuthInterface;
+use App\Interfaces\BrandManagementInterface;
 use App\Interfaces\CategoryManagementInterface;
+use App\Interfaces\PackagingManagementInterface;
+use App\Interfaces\PackagingTypeManagementInterface;
+use App\Interfaces\UnitManagementInterface;
 use App\Interfaces\UserManagementInterface;
 use App\Interfaces\WarehouseManagementInterface;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CompanySetting;
+use App\Models\Packaging;
 use App\Models\PackagingType;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
@@ -22,7 +27,11 @@ use App\Observers\ActivityLogObserver;
 use App\Repositories\AdminSettingsRepository;
 use App\Repositories\AuditLogRepository;
 use App\Repositories\AuthRepository;
+use App\Repositories\BrandManagementRepository;
 use App\Repositories\CategoryManagementRepository;
+use App\Repositories\PackagingManagementRepository;
+use App\Repositories\PackagingTypeManagementRepository;
+use App\Repositories\UnitManagementRepository;
 use App\Repositories\UserManagementRepository;
 use App\Repositories\WarehouseManagementRepository;
 use Illuminate\Support\ServiceProvider;
@@ -38,7 +47,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AuditLogInterface::class, AuditLogRepository::class);
         $this->app->bind(AuthInterface::class, AuthRepository::class);
         $this->app->bind(CategoryManagementInterface::class, CategoryManagementRepository::class);
+        $this->app->bind(PackagingTypeManagementInterface::class, PackagingTypeManagementRepository::class);
+        $this->app->bind(PackagingManagementInterface::class, PackagingManagementRepository::class);
+        $this->app->bind(BrandManagementInterface::class, BrandManagementRepository::class);
         $this->app->bind(UserManagementInterface::class, UserManagementRepository::class);
+        $this->app->bind(UnitManagementInterface::class, UnitManagementRepository::class);
         $this->app->bind(WarehouseManagementInterface::class, WarehouseManagementRepository::class);
     }
 
@@ -57,5 +70,6 @@ class AppServiceProvider extends ServiceProvider
         Brand::observe(ActivityLogObserver::class);
         Unit::observe(ActivityLogObserver::class);
         PackagingType::observe(ActivityLogObserver::class);
+        Packaging::observe(ActivityLogObserver::class);
     }
 }

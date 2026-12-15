@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const navigationItems = [
     { to: "/admin/dashboard", label: "Tableau de bord", icon: "dashboard" },
@@ -9,6 +9,14 @@ const navigationItems = [
     { to: "/admin/users", label: "Utilisateurs", icon: "users" },
     { to: "/admin/audit-logs", label: "Journal d’activité", icon: "activity" },
     { to: "/admin/settings", label: "Paramétrage", icon: "settings" },
+];
+
+const catalogueItems = [
+    { to: "/admin/categories", label: "Catégories" },
+    { to: "/admin/brands", label: "Marques" },
+    { to: "/admin/units", label: "Unités" },
+    { to: "/admin/packaging-types", label: "Types d’emballages" },
+    { to: "/admin/emballages", label: "Emballages" },
 ];
 
 function NavigationIcon({ name, className = "h-5 w-5" }) {
@@ -86,6 +94,7 @@ function NavigationIcon({ name, className = "h-5 w-5" }) {
 
 export function AdminLayout() {
     const navigate = useNavigate();
+    const location = useLocation();
     const [user, setUser] = useState(null);
     const [currentTime, setCurrentTime] = useState(() => new Date());
     const [isLoading, setIsLoading] = useState(true);
@@ -93,6 +102,12 @@ export function AdminLayout() {
     const [isLogoutConfirmationOpen, setIsLogoutConfirmationOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
+    const isCatalogueRoute = catalogueItems.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`));
+    const [isCataloguesOpen, setIsCataloguesOpen] = useState(isCatalogueRoute);
+
+    useEffect(() => {
+        if (isCatalogueRoute) setIsCataloguesOpen(true);
+    }, [isCatalogueRoute]);
 
     useEffect(() => {
         const intervalId = window.setInterval(() => {
@@ -298,7 +313,7 @@ export function AdminLayout() {
 
                 <nav className="flex-1 space-y-1 px-4 py-6" aria-label="Navigation principale">
                     <p className="px-3 pb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Menu principal</p>
-                    {navigationItems.map((item) => (
+                    {navigationItems.filter((item) => item.to !== "/admin/categories").map((item) => (
                         <NavLink
                             key={item.to}
                             to={item.to}
@@ -315,6 +330,25 @@ export function AdminLayout() {
                             {item.label}
                         </NavLink>
                     ))}
+                    <button
+                        type="button"
+                        aria-expanded={isCataloguesOpen}
+                        aria-controls="catalogues-navigation"
+                        onClick={() => setIsCataloguesOpen((isOpen) => !isOpen)}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${isCatalogueRoute ? "bg-emerald-50 text-emerald-900 ring-1 ring-inset ring-emerald-100" : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"}`}
+                    >
+                        <NavigationIcon name="category" />
+                        <span className="flex-1 text-left">Catalogues</span>
+                        <svg viewBox="0 0 20 20" fill="currentColor" className={`h-4 w-4 transition-transform ${isCataloguesOpen ? "rotate-180" : ""}`} aria-hidden="true"><path fillRule="evenodd" d="M5.22 7.47a.75.75 0 0 1 1.06 0L10 11.19l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.53a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" /></svg>
+                    </button>
+                    {isCataloguesOpen && <div id="catalogues-navigation" className="ml-5 space-y-1 border-l border-slate-200 pl-3">
+                        {catalogueItems.map((item) => <NavLink
+                            key={item.to}
+                            to={item.to}
+                            onClick={() => setIsMobileSidebarOpen(false)}
+                            className={({ isActive }) => `block rounded-lg px-3 py-2.5 text-sm transition ${isActive ? "bg-emerald-50 font-semibold text-emerald-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"}`}
+                        >{item.label}</NavLink>)}
+                    </div>}
                 </nav>
 
                 <div className="mt-auto border-t border-slate-100 p-4">
