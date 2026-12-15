@@ -11,7 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::dropIfExists('packaging_deposit_histories');
+        Schema::create('product_packagings', function (Blueprint $table) {
+            $table->id();
+            $table->timestamps();
+        });
     }
 
     /**
@@ -19,9 +22,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::create('packaging_deposit_histories', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+        Schema::dropIfExists('product_packagings');
     }
 };
