@@ -7,6 +7,8 @@ use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Packaging;
 use App\Models\PackagingType;
+use App\Models\Product;
+use App\Models\ProductPrice;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
 use App\Models\Unit;
@@ -63,6 +65,8 @@ class ActivityLogObserver
             Unit::class => 'units',
             PackagingType::class => 'packaging_types',
             Packaging::class => 'packagings',
+            Product::class => 'products',
+            ProductPrice::class => 'product_prices',
             WarehouseUser::class => 'warehouses',
             RoleHasPermission::class => 'roles',
             default => null,

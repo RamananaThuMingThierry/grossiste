@@ -73,6 +73,11 @@ Route::middleware('auth:sanctum')->prefix('admin/categories')->group(function ()
     Route::get('/', [CategoryManagementController::class, 'index'])->middleware('permission:categories.view');
     Route::get('/details', [CategoryManagementController::class, 'details'])->middleware('permission:categories.view');
     Route::post('/', [CategoryManagementController::class, 'store'])->middleware('permission:categories.create');
+    Route::post('/products', [CategoryManagementController::class, 'storeProduct']);
+    Route::get('/products/manage', [CategoryManagementController::class, 'manageProduct']);
+    Route::put('/products', [CategoryManagementController::class, 'updateProduct']);
+    Route::put('/products/prices', [CategoryManagementController::class, 'updateProductPrices']);
+    Route::delete('/products', [CategoryManagementController::class, 'destroyProduct']);
     Route::put('/', [CategoryManagementController::class, 'update'])->middleware('permission:categories.update');
     Route::delete('/', [CategoryManagementController::class, 'destroy'])->middleware('permission:categories.delete');
     Route::post('/restore', [CategoryManagementController::class, 'restore'])->middleware('permission:categories.restore');

@@ -1,0 +1,19 @@
+<?php
+
+namespace App\Http\Requests\CategoryManagement;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class DeleteCategoryProductRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()->can('categories.delete');
+    }
+
+    /** @return array<string, list<string>> */
+    public function rules(): array
+    {
+        return ['product_encrypted_id' => ['required', 'string', 'max:500']];
+    }
+}

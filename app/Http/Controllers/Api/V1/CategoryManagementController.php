@@ -2,11 +2,20 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ProductPriceType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CategoryManagement\CategoryRequest;
+use App\Http\Requests\CategoryManagement\DeleteCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\DeleteCategoryRequest;
+use App\Http\Requests\CategoryManagement\ManageCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\RestoreCategoryRequest;
+use App\Http\Requests\CategoryManagement\SaveCategoryProductRequest;
+use App\Http\Requests\CategoryManagement\UpdateProductPricesRequest;
 use App\Models\Category;
+use App\Models\Product;
+use App\Models\ProductPriceHistory;
+use App\Models\Stock;
+use App\Models\StockMovement;
 use App\Services\CategoryManagementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,6 +66,54 @@ class CategoryManagementController extends Controller
         ], 201);
     }
 
+    public function storeProduct(SaveCategoryProductRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->saveProduct($request->validated(), $request->user()->id);
+
+        return response()->json(['message' => 'Produit créé.'], 201);
+    }
+
+    public function manageProduct(ManageCategoryProductRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $product = $service->managedProduct($request->validated('product_encrypted_id'));
+        $tab = $request->validated('tab', 'prices');
+        $entries = $service->managedProductEntries($product, $tab, (int) $request->validated('page', 1));
+
+        return response()->json([
+            'product' => [
+                ...$this->productPayload($product, true),
+                'category' => $product->category?->only(['encrypted_id', 'name']),
+            ],
+            'currency' => $service->productCurrency(),
+            'entries' => $entries === null ? [] : array_map($this->productManagementEntry(...), $entries->items()),
+            'pagination' => $entries === null ? null : [
+                'page' => $entries->currentPage(),
+                'has_more' => $entries->hasMorePages(),
+            ],
+        ]);
+    }
+
+    public function updateProduct(SaveCategoryProductRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->saveProduct($request->validated(), $request->user()->id);
+
+        return response()->json(['message' => 'Produit modifié.']);
+    }
+
+    public function updateProductPrices(UpdateProductPricesRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->updateProductPrices($request->validated(), $request->user()->id);
+
+        return response()->json(['message' => 'Prix enregistrés.']);
+    }
+
+    public function destroyProduct(DeleteCategoryProductRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->deleteProduct($request->validated('product_encrypted_id'));
+
+        return response()->json(['message' => 'Produit supprimé.']);
+    }
+
     public function update(CategoryRequest $request, CategoryManagementService $service): JsonResponse
     {
         $data = $request->validated();
@@ -91,21 +148,26 @@ class CategoryManagementController extends Controller
             'encrypted_id' => ['required', 'string', 'max:500'],
         ]);
         $category = $service->categoryDetails($validated['encrypted_id']);
+        $canUpdate = $request->user()->can('categories.update');
+        $categoryTree = $this->categoryTreePayload($category, $canUpdate);
+        $children = $categoryTree['children'];
+        $directProducts = $categoryTree['products'];
+        unset($categoryTree['children'], $categoryTree['products']);
 
         return response()->json([
             'category' => [
-                ...$this->categoryPayload($category),
-                'children_count' => $category->children_count,
-                'products_count' => 0,
-                'direct_products_count' => 0,
+                ...$categoryTree,
+                'direct_products_count' => count($directProducts),
+                'direct_products' => $directProducts,
             ],
-            'children' => $category->children
-                ->map(fn (Category $child): array => $this->categoryTreePayload($child))
-                ->values(),
+            'children' => $children,
             'parent_options' => $service->parentOptions(),
+            'product_unit_options' => $canUpdate ? $service->productUnitOptions() : [],
+            'product_brand_options' => $canUpdate ? $service->productBrandOptions() : [],
+            'product_currency' => $service->productCurrency(),
             'abilities' => [
                 'create' => $request->user()->can('categories.create'),
-                'update' => $request->user()->can('categories.update'),
+                'update' => $canUpdate,
                 'delete' => $request->user()->can('categories.delete'),
             ],
         ]);
@@ -133,13 +195,84 @@ class CategoryManagementController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function categoryTreePayload(Category $category): array
+    private function categoryTreePayload(Category $category, bool $canUpdate): array
     {
+        $children = $category->children
+            ->map(fn (Category $child): array => $this->categoryTreePayload($child, $canUpdate))
+            ->values()
+            ->all();
+        $products = $category->products
+            ->map(fn (Product $product): array => $this->productPayload($product, $canUpdate))
+            ->values()
+            ->all();
+
         return [
             ...$this->categoryPayload($category),
-            'children' => $category->children
-                ->map(fn (Category $child): array => $this->categoryTreePayload($child))
-                ->values(),
+            'products_count' => count($products) + array_sum(array_column($children, 'products_count')),
+            'direct_products_count' => count($products),
+            'products' => $products,
+            'children' => $children,
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function productPayload(Product $product, bool $canUpdate): array
+    {
+        $price = $product->baseProductUnit?->price;
+
+        return [
+            'encrypted_id' => $product->encrypted_id,
+            'code' => $product->code,
+            'name' => $product->name,
+            'image_url' => $product->image ? Storage::disk('public')->url($product->image) : null,
+            'base_unit' => $product->baseUnit?->name,
+            'is_active' => $product->is_active,
+            'reference_price' => $price?->reference_price,
+            'currency' => $price?->currency,
+            ...($canUpdate ? [
+                'slug' => $product->slug,
+                'description' => $product->description,
+                'reference' => $product->reference,
+                'brand' => $product->brand?->only(['code', 'name']),
+                'track_stock' => $product->track_stock,
+                'purchase_price' => $price?->purchase_price,
+            ] : []),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function productManagementEntry(Stock|StockMovement|ProductPriceHistory $entry): array
+    {
+        return match (true) {
+            $entry instanceof Stock => [
+                'id' => $entry->id,
+                'warehouse' => $entry->warehouse?->only(['code', 'name']),
+                'quantity' => $entry->quantity,
+                'damaged_quantity' => $entry->damaged_quantity,
+                'minimum_quantity' => $entry->minimum_quantity,
+                'maximum_quantity' => $entry->maximum_quantity,
+                'last_counted_at' => $entry->last_counted_at?->toIso8601String(),
+            ],
+            $entry instanceof StockMovement => [
+                'id' => $entry->id,
+                'reference' => $entry->reference,
+                'warehouse' => $entry->stock?->warehouse?->only(['code', 'name']),
+                'type' => $entry->type,
+                'quantity_delta' => $entry->quantity_delta,
+                'quantity_before' => $entry->quantity_before,
+                'quantity_after' => $entry->quantity_after,
+                'occurred_at' => $entry->occurred_at?->toIso8601String(),
+            ],
+            default => [
+                'id' => $entry->id,
+                'price_type' => ProductPriceType::tryFrom($entry->price_type)?->label() ?? $entry->price_type,
+                'old_price' => $entry->old_price,
+                'new_price' => $entry->new_price,
+                'currency' => $entry->currency,
+                'reason' => $entry->reason,
+                'changed_by' => $entry->changedBy?->name,
+                'effective_at' => $entry->effective_at?->toIso8601String(),
+            ],
+        };
     }
 }

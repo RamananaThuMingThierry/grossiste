@@ -3,8 +3,13 @@
 namespace App\Services;
 
 use App\Interfaces\CategoryManagementInterface;
+use App\Models\Brand;
 use App\Models\Category;
+use App\Models\Product;
+use App\Models\Unit;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
@@ -41,6 +46,170 @@ class CategoryManagementService
             ?? throw ValidationException::withMessages([
                 'encrypted_id' => 'La catégorie sélectionnée est introuvable.',
             ]);
+    }
+
+    /** @return list<array{encrypted_id: string, code: string, name: string, symbol: string}> */
+    public function productUnitOptions(): array
+    {
+        return $this->categoryRepository->activeProductUnits()
+            ->map(fn (Unit $unit): array => [
+                'encrypted_id' => $unit->encrypted_id,
+                'code' => $unit->code,
+                'name' => $unit->name,
+                'symbol' => $unit->symbol,
+            ])
+            ->all();
+    }
+
+    /** @return list<array{encrypted_id: string, code: string, name: string}> */
+    public function productBrandOptions(): array
+    {
+        return $this->categoryRepository->activeProductBrands()
+            ->map(fn (Brand $brand): array => [
+                'encrypted_id' => $brand->encrypted_id,
+                'code' => $brand->code,
+                'name' => $brand->name,
+            ])
+            ->all();
+    }
+
+    public function productCurrency(): string
+    {
+        return $this->categoryRepository->productCurrency();
+    }
+
+    public function managedProduct(string $encryptedId): Product
+    {
+        $productId = $this->decryptId($encryptedId, 'product_encrypted_id');
+
+        return $this->categoryRepository->managedProductById($productId);
+    }
+
+    public function managedProductEntries(Product $product, string $tab, int $page): ?Paginator
+    {
+        $price = $product->baseProductUnit?->price;
+
+        return match ($tab) {
+            'stock' => $this->categoryRepository->productStocks($product->id, $page),
+            'movements' => $this->categoryRepository->productMovements($product->id, $page),
+            'price-history' => $price ? $this->categoryRepository->productPriceHistory($price, $page) : null,
+            default => null,
+        };
+    }
+
+    /** @param array<string, mixed> $data */
+    public function saveProduct(array $data, int $userId): void
+    {
+        $productId = $this->decryptId($data['product_encrypted_id'] ?? null, 'product_encrypted_id');
+        $attributes = [
+            'code' => $data['code'],
+            'name' => $data['name'],
+            'description' => $data['description'] ?? null,
+            'reference' => $data['reference'] ?? null,
+        ];
+
+        if ($productId === null) {
+            $attributes += $this->newProductAssignment($data, $userId);
+        }
+
+        foreach (['track_stock', 'is_active'] as $field) {
+            if (array_key_exists($field, $data) || $productId === null) {
+                $attributes[$field] = (bool) ($data[$field] ?? true);
+            }
+        }
+
+        if (array_key_exists('brand_encrypted_id', $data)) {
+            $brandId = $this->decryptId($data['brand_encrypted_id'], 'brand_encrypted_id');
+            if ($brandId !== null && ! $this->categoryRepository->activeProductBrandExists($brandId)) {
+                throw ValidationException::withMessages(['brand_encrypted_id' => 'La marque sélectionnée est indisponible.']);
+            }
+            $attributes['brand_id'] = $brandId;
+        }
+
+        $slug = $data['slug'] ?? null;
+        if ($slug === null) {
+            $slugPrefix = Str::limit(Str::slug($data['name']) ?: 'produit', 228, '');
+            $slug = rtrim($slugPrefix, '-').'-'.strtolower((string) Str::ulid());
+        }
+        $attributes['slug'] = $slug;
+
+        $image = $data['image'] ?? null;
+        $imagePath = $image?->store('products', 'public');
+        if ($imagePath === false) {
+            throw ValidationException::withMessages(['image' => 'L’image du produit n’a pas pu être enregistrée.']);
+        }
+        if ($imagePath !== null) {
+            $attributes['image'] = $imagePath;
+        }
+
+        $previousImage = null;
+        try {
+            if ($productId === null) {
+                $this->categoryRepository->createProduct($attributes, [
+                    'purchase_price' => $data['purchase_price'] ?? null,
+                    'reference_price' => $data['reference_price'] ?? null,
+                ]);
+            } else {
+                $previousImage = $this->categoryRepository->updateProduct($productId, $attributes);
+            }
+        } catch (Throwable $exception) {
+            if ($imagePath !== null) {
+                Storage::disk('public')->delete($imagePath);
+            }
+
+            if ($exception instanceof UniqueConstraintViolationException) {
+                throw ValidationException::withMessages(
+                    $this->categoryRepository->productCodeExists($data['code'], $productId)
+                        ? ['code' => 'Ce code produit est déjà utilisé.']
+                        : ['slug' => 'Ce slug produit est déjà utilisé.'],
+                );
+            }
+
+            throw $exception;
+        }
+
+        if ($previousImage !== null) {
+            Storage::disk('public')->delete($previousImage);
+        }
+    }
+
+    /** @param array{product_encrypted_id: string, purchase_price: string|int|float|null, reference_price: string|int|float|null, reason?: ?string} $data */
+    public function updateProductPrices(array $data, int $userId): void
+    {
+        $productId = $this->decryptId($data['product_encrypted_id'], 'product_encrypted_id');
+        $this->categoryRepository->updateProductPrices($productId, [
+            'purchase_price' => $data['purchase_price'],
+            'reference_price' => $data['reference_price'],
+        ], $userId, $data['reason'] ?? null);
+    }
+
+    public function deleteProduct(string $encryptedId): void
+    {
+        $this->categoryRepository->deleteProduct($this->decryptId($encryptedId, 'product_encrypted_id'));
+    }
+
+    /**
+     * @param  array{category_encrypted_id: string, base_unit_encrypted_id: string}  $data
+     * @return array{category_id: int, base_unit_id: int, created_by: int}
+     */
+    private function newProductAssignment(array $data, int $userId): array
+    {
+        $categoryId = $this->decryptId($data['category_encrypted_id'], 'category_encrypted_id');
+        $category = $this->categoryRepository->categoryById($categoryId);
+        if ($category === null || $category->parent_id === null || ! $category->is_active) {
+            throw ValidationException::withMessages([
+                'category_encrypted_id' => 'La sous-catégorie sélectionnée est indisponible.',
+            ]);
+        }
+
+        $unitId = $this->decryptId($data['base_unit_encrypted_id'], 'base_unit_encrypted_id');
+        if ($this->categoryRepository->activeProductUnitById($unitId) === null) {
+            throw ValidationException::withMessages([
+                'base_unit_encrypted_id' => 'L’unité de base sélectionnée est indisponible.',
+            ]);
+        }
+
+        return ['category_id' => $categoryId, 'base_unit_id' => $unitId, 'created_by' => $userId];
     }
 
     /** @param array<string, mixed> $data */

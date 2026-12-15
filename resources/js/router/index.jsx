@@ -17,6 +17,7 @@ import { PackagingAlertsPage } from "../features/admin/PackagingAlertsPage";
 import { PackagingDashboardPage } from "../features/admin/PackagingDashboardPage";
 import { PackagingReportsPage } from "../features/admin/PackagingReportsPage";
 import { CategoryDetailsPage } from "../features/admin/CategoryDetailsPage";
+import { ProductManagerPage } from "../features/admin/ProductManagerPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
 import { AuditLogsPage } from "../features/admin/AuditLogsPage";
@@ -63,6 +64,10 @@ export const router = createBrowserRouter([
             {
                 path: "categories/details",
                 element: <CategoryDetailsPage />,
+            },
+            {
+                path: "products/manage",
+                element: <ProductManagerPage />,
             },
             {
                 path: "categories",

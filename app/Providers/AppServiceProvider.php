@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\RoleEnum;
 use App\Interfaces\AdminSettingsInterface;
 use App\Interfaces\AuditLogInterface;
 use App\Interfaces\AuthInterface;
@@ -24,6 +25,8 @@ use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Packaging;
 use App\Models\PackagingType;
+use App\Models\Product;
+use App\Models\ProductPrice;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
 use App\Models\Unit;
@@ -48,6 +51,7 @@ use App\Repositories\PackagingTypeManagementRepository;
 use App\Repositories\UnitManagementRepository;
 use App\Repositories\UserManagementRepository;
 use App\Repositories\WarehouseManagementRepository;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -81,6 +85,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::before(static fn (User $user): ?bool => $user->hasRole(RoleEnum::SUPER_ADMIN->value) ? true : null);
+
         User::observe(ActivityLogObserver::class);
         Warehouse::observe(ActivityLogObserver::class);
         WarehouseUser::observe(ActivityLogObserver::class);
@@ -92,5 +98,7 @@ class AppServiceProvider extends ServiceProvider
         Unit::observe(ActivityLogObserver::class);
         PackagingType::observe(ActivityLogObserver::class);
         Packaging::observe(ActivityLogObserver::class);
+        Product::observe(ActivityLogObserver::class);
+        ProductPrice::observe(ActivityLogObserver::class);
     }
 }

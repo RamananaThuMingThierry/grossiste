@@ -79,6 +79,18 @@ function NavigationIcon({ name, className = "h-5 w-5" }) {
                 <path d="M4 6h16M4 12h16M4 18h16" />
             </>
         ),
+        sidebarOpen: (
+            <>
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16m4-11 3 3-3 3" />
+            </>
+        ),
+        sidebarClose: (
+            <>
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16m7-11-3 3 3 3" />
+            </>
+        ),
         close: (
             <>
                 <path d="m18 6-12 12M6 6l12 12" />
@@ -109,6 +121,7 @@ export function AdminLayout() {
     const [currentTime, setCurrentTime] = useState(() => new Date());
     const [isLoading, setIsLoading] = useState(true);
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+    const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true);
     const [isLogoutConfirmationOpen, setIsLogoutConfirmationOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
@@ -240,6 +253,7 @@ export function AdminLayout() {
         hourCycle: "h23",
     }).format(currentTime);
     const headerDate = `${formattedDate}, ${formattedTime}`;
+    const sidebarToggleLabel = isDesktopSidebarOpen ? "Masquer la barre latérale" : "Afficher la barre latérale";
 
     return (
         <div className="min-h-screen bg-slate-100 text-slate-900">
@@ -297,14 +311,15 @@ export function AdminLayout() {
                     type="button"
                     aria-label="Fermer le menu"
                     onClick={() => setIsMobileSidebarOpen(false)}
-                    className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden"
+                    className="fixed inset-0 z-40 bg-slate-950/50 md:hidden"
                 />
             )}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${
-                    isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
-                }`}
+                id="admin-sidebar"
+                className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white transition-[translate,visibility] duration-200 motion-reduce:transition-none ${
+                    isMobileSidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full"
+                } ${isDesktopSidebarOpen ? "md:visible md:translate-x-0" : "md:invisible md:-translate-x-full"}`}
             >
                 <div className="flex h-20 items-center gap-3 border-b border-slate-100 px-6">
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-white">
@@ -320,14 +335,14 @@ export function AdminLayout() {
                     <button
                         type="button"
                         onClick={() => setIsMobileSidebarOpen(false)}
-                        className="ml-auto rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
+                        className="ml-auto rounded-lg p-2 text-slate-500 hover:bg-slate-100 md:hidden"
                         aria-label="Fermer le menu"
                     >
                         <NavigationIcon name="close" />
                     </button>
                 </div>
 
-                <nav className="flex-1 space-y-1 px-4 py-6" aria-label="Navigation principale">
+                <nav className="flex-1 space-y-1 px-4 py-6 md:overflow-y-auto" aria-label="Navigation principale">
                     <p className="px-3 pb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Menu principal</p>
                     {navigationItems.filter((item) => item.to !== "/admin/categories").slice(0, 2).map((item) => (
                         <NavLink
@@ -426,16 +441,29 @@ export function AdminLayout() {
                 </div>
             </aside>
 
-            <div className="flex min-h-screen flex-col lg:pl-72">
+            <div className={`flex min-h-screen flex-col md:transition-[padding] md:duration-200 motion-reduce:transition-none ${isDesktopSidebarOpen ? "md:pl-72" : ""}`}>
                 <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-8">
                     <div className="flex min-w-0 items-center gap-3">
                         <button
                             type="button"
                             onClick={() => setIsMobileSidebarOpen(true)}
-                            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+                            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
                             aria-label="Ouvrir le menu"
+                            aria-controls="admin-sidebar"
+                            aria-expanded={isMobileSidebarOpen}
                         >
                             <NavigationIcon name="menu" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setIsDesktopSidebarOpen((isOpen) => !isOpen)}
+                            className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 md:inline-flex"
+                            aria-label={sidebarToggleLabel}
+                            title={sidebarToggleLabel}
+                            aria-controls="admin-sidebar"
+                            aria-expanded={isDesktopSidebarOpen}
+                        >
+                            <NavigationIcon name={isDesktopSidebarOpen ? "sidebarClose" : "sidebarOpen"} />
                         </button>
                         <p className="truncate text-sm font-semibold text-slate-800 sm:text-base" aria-label="Date et heure actuelles">
                             {headerDate}

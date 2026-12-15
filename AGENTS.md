@@ -40,6 +40,12 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Authentication uses the user's `matricule` and `password`, with Laravel's session-based `web` guard through Sanctum for the SPA.
 - Never return or log a user's plaintext password.
 
+### Activity Log
+
+- Every new or modified action that creates, updates, deletes, or restores a persisted record must write to the activity log.
+- Register Eloquent models with the existing ActivityLogObserver and use the model events for successful writes. For operations that do not emit model events, use the existing AuditLogService.
+- Record the action, the authenticated actor when available, and the affected entity. Verify that the normal execution path records the action exactly once.
+
 ## Frontend Bundling
 
 - If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
