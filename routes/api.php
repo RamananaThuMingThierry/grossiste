@@ -6,10 +6,12 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BrandManagementController;
 use App\Http\Controllers\Api\V1\CategoryManagementController;
 use App\Http\Controllers\Api\V1\PackagingAlertManagementController;
+use App\Http\Controllers\Api\V1\PackagingDashboardManagementController;
 use App\Http\Controllers\Api\V1\PackagingDepositLedgerManagementController;
 use App\Http\Controllers\Api\V1\PackagingInventoryManagementController;
 use App\Http\Controllers\Api\V1\PackagingManagementController;
 use App\Http\Controllers\Api\V1\PackagingMovementManagementController;
+use App\Http\Controllers\Api\V1\PackagingReportManagementController;
 use App\Http\Controllers\Api\V1\PackagingStockManagementController;
 use App\Http\Controllers\Api\V1\PackagingTypeManagementController;
 use App\Http\Controllers\Api\V1\UnitManagementController;
@@ -135,6 +137,18 @@ Route::middleware('auth:sanctum')->prefix('admin/packaging-deposit-ledgers')->gr
 Route::middleware('auth:sanctum')->prefix('admin/packaging-alerts')->group(function (): void {
     Route::get('/', [PackagingAlertManagementController::class, 'index'])
         ->middleware('permission:packaging.alerts.view');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-dashboard')->group(function (): void {
+    Route::get('/', [PackagingDashboardManagementController::class, 'index'])
+        ->middleware('permission:packaging.dashboard.view');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-reports')->group(function (): void {
+    Route::get('/', [PackagingReportManagementController::class, 'index'])
+        ->middleware('permission:packaging.reports.view');
+    Route::get('/export', [PackagingReportManagementController::class, 'export'])
+        ->middleware('permission:packaging.reports.export');
 });
 
 Route::middleware(['auth:sanctum', 'permission:audit_logs.view'])->prefix('admin/audit-logs')->group(function (): void {

@@ -82,6 +82,9 @@ class RoleSeeder extends Seeder
             PermissionEnum::PACKAGING_INVENTORIES_CANCEL,
             PermissionEnum::PACKAGING_INVENTORIES_EXPORT,
             PermissionEnum::PACKAGING_ALERTS_VIEW,
+            PermissionEnum::PACKAGING_DASHBOARD_VIEW,
+            PermissionEnum::PACKAGING_REPORTS_VIEW,
+            PermissionEnum::PACKAGING_REPORTS_EXPORT,
             PermissionEnum::COMPANY_VIEW,
             PermissionEnum::COMPANY_UPDATE,
             PermissionEnum::SETTINGS_VIEW,
@@ -103,21 +106,29 @@ class RoleSeeder extends Seeder
             PermissionEnum::PACKAGING_INVENTORIES_VALIDATE,
             PermissionEnum::PACKAGING_INVENTORIES_CANCEL,
             PermissionEnum::PACKAGING_ALERTS_VIEW,
+            PermissionEnum::PACKAGING_DASHBOARD_VIEW,
             PermissionEnum::REPORTS_VIEW,
+            PermissionEnum::PACKAGING_REPORTS_VIEW,
         ]);
 
         $this->assignPermissions(RoleEnum::ACCOUNTANT, [
             PermissionEnum::DASHBOARD_VIEW,
+            PermissionEnum::PACKAGING_DASHBOARD_VIEW,
             PermissionEnum::REPORTS_VIEW,
             PermissionEnum::REPORTS_EXPORT,
+            PermissionEnum::PACKAGING_REPORTS_VIEW,
+            PermissionEnum::PACKAGING_REPORTS_EXPORT,
         ]);
 
         $this->assignPermissions(RoleEnum::AUDITOR, [
             PermissionEnum::DASHBOARD_VIEW,
             PermissionEnum::AUDIT_LOGS_VIEW,
+            PermissionEnum::PACKAGING_DASHBOARD_VIEW,
             PermissionEnum::PACKAGING_ALERTS_VIEW,
             PermissionEnum::REPORTS_VIEW,
             PermissionEnum::REPORTS_EXPORT,
+            PermissionEnum::PACKAGING_REPORTS_VIEW,
+            PermissionEnum::PACKAGING_REPORTS_EXPORT,
         ]);
 
         foreach ([
@@ -135,7 +146,9 @@ class RoleSeeder extends Seeder
         ] as $role) {
             $this->assignPermissions($role, [
                 PermissionEnum::DASHBOARD_VIEW,
+                PermissionEnum::PACKAGING_DASHBOARD_VIEW,
                 PermissionEnum::PACKAGING_ALERTS_VIEW,
+                PermissionEnum::PACKAGING_REPORTS_VIEW,
             ]);
         }
 

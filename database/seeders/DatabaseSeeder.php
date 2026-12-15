@@ -27,6 +27,8 @@ class DatabaseSeeder extends Seeder
             PackagingInventoryPermissionSeeder::class,
             PackagingDepositLedgerPermissionSeeder::class,
             PackagingAlertPermissionSeeder::class,
+            PackagingDashboardPermissionSeeder::class,
+            PackagingReportPermissionSeeder::class,
             CompanySettingsSeeder::class,
             UserSeeder::class,
             WarehouseSeeder::class,

@@ -14,6 +14,8 @@ import { PackagingMovementsPage } from "../features/admin/PackagingMovementsPage
 import { PackagingInventoriesPage } from "../features/admin/PackagingInventoriesPage";
 import { PackagingDepositLedgerPage } from "../features/admin/PackagingDepositLedgerPage";
 import { PackagingAlertsPage } from "../features/admin/PackagingAlertsPage";
+import { PackagingDashboardPage } from "../features/admin/PackagingDashboardPage";
+import { PackagingReportsPage } from "../features/admin/PackagingReportsPage";
 import { CategoryDetailsPage } from "../features/admin/CategoryDetailsPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
@@ -84,7 +86,7 @@ export const router = createBrowserRouter([
             },
             {
                 path: "packaging/dashboard",
-                element: <AdminSectionPage title="Tableau de bord des emballages" />,
+                element: <PackagingDashboardPage />,
             },
             {
                 path: "packaging/stock",
@@ -108,7 +110,7 @@ export const router = createBrowserRouter([
             },
             {
                 path: "packaging/reports",
-                element: <AdminSectionPage title="Rapports sur les emballages" />,
+                element: <PackagingReportsPage />,
             },
         ],
     },
