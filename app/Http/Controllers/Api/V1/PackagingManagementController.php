@@ -50,7 +50,7 @@ class PackagingManagementController extends Controller
 
     public function store(PackagingRequest $request, PackagingManagementService $service): JsonResponse
     {
-        $packaging = $service->createPackaging($request->validated());
+        $packaging = $service->createPackaging($request->validated(), $request->user());
 
         return response()->json([
             'packaging' => $this->packagingPayload($packaging),
@@ -61,7 +61,7 @@ class PackagingManagementController extends Controller
     public function update(PackagingRequest $request, PackagingManagementService $service): JsonResponse
     {
         $data = $request->validated();
-        $packaging = $service->updatePackaging($data['encrypted_id'], $data);
+        $packaging = $service->updatePackaging($data['encrypted_id'], $data, $request->user());
 
         return response()->json([
             'packaging' => $this->packagingPayload($packaging),

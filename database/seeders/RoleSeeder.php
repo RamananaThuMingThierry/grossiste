@@ -70,6 +70,18 @@ class RoleSeeder extends Seeder
             PermissionEnum::PACKAGINGS_UPDATE,
             PermissionEnum::PACKAGINGS_DELETE,
             PermissionEnum::PACKAGINGS_RESTORE,
+            PermissionEnum::PACKAGING_STOCKS_VIEW,
+            PermissionEnum::PACKAGING_STOCKS_EXPORT,
+            PermissionEnum::PACKAGING_MOVEMENTS_VIEW,
+            PermissionEnum::PACKAGING_MOVEMENTS_EXPORT,
+            PermissionEnum::PACKAGING_INVENTORIES_VIEW,
+            PermissionEnum::PACKAGING_INVENTORIES_CREATE,
+            PermissionEnum::PACKAGING_INVENTORIES_UPDATE,
+            PermissionEnum::PACKAGING_INVENTORIES_COUNT,
+            PermissionEnum::PACKAGING_INVENTORIES_VALIDATE,
+            PermissionEnum::PACKAGING_INVENTORIES_CANCEL,
+            PermissionEnum::PACKAGING_INVENTORIES_EXPORT,
+            PermissionEnum::PACKAGING_ALERTS_VIEW,
             PermissionEnum::COMPANY_VIEW,
             PermissionEnum::COMPANY_UPDATE,
             PermissionEnum::SETTINGS_VIEW,
@@ -82,6 +94,15 @@ class RoleSeeder extends Seeder
         $this->assignPermissions(RoleEnum::DEPOT_MANAGER, [
             PermissionEnum::DASHBOARD_VIEW,
             PermissionEnum::WAREHOUSES_VIEW,
+            PermissionEnum::PACKAGING_STOCKS_VIEW,
+            PermissionEnum::PACKAGING_MOVEMENTS_VIEW,
+            PermissionEnum::PACKAGING_INVENTORIES_VIEW,
+            PermissionEnum::PACKAGING_INVENTORIES_CREATE,
+            PermissionEnum::PACKAGING_INVENTORIES_UPDATE,
+            PermissionEnum::PACKAGING_INVENTORIES_COUNT,
+            PermissionEnum::PACKAGING_INVENTORIES_VALIDATE,
+            PermissionEnum::PACKAGING_INVENTORIES_CANCEL,
+            PermissionEnum::PACKAGING_ALERTS_VIEW,
             PermissionEnum::REPORTS_VIEW,
         ]);
 
@@ -94,18 +115,27 @@ class RoleSeeder extends Seeder
         $this->assignPermissions(RoleEnum::AUDITOR, [
             PermissionEnum::DASHBOARD_VIEW,
             PermissionEnum::AUDIT_LOGS_VIEW,
+            PermissionEnum::PACKAGING_ALERTS_VIEW,
             PermissionEnum::REPORTS_VIEW,
             PermissionEnum::REPORTS_EXPORT,
         ]);
 
         foreach ([
             RoleEnum::CASHIER,
-            RoleEnum::STOCK_MANAGER,
-            RoleEnum::WAREHOUSE_AGENT,
             RoleEnum::DELIVERY_AGENT,
         ] as $role) {
             $this->assignPermissions($role, [
                 PermissionEnum::DASHBOARD_VIEW,
+            ]);
+        }
+
+        foreach ([
+            RoleEnum::STOCK_MANAGER,
+            RoleEnum::WAREHOUSE_AGENT,
+        ] as $role) {
+            $this->assignPermissions($role, [
+                PermissionEnum::DASHBOARD_VIEW,
+                PermissionEnum::PACKAGING_ALERTS_VIEW,
             ]);
         }
 

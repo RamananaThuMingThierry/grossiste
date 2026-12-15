@@ -5,17 +5,22 @@ namespace App\Services;
 use App\Interfaces\PackagingManagementInterface;
 use App\Models\Packaging;
 use App\Models\PackagingType;
+use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class PackagingManagementService
 {
-    public function __construct(private PackagingManagementInterface $packagingRepository) {}
+    public function __construct(
+        private PackagingManagementInterface $packagingRepository,
+        private PackagingDepositLedgerManagementService $depositLedgerService,
+    ) {}
 
     /** @param array<string, mixed> $filters */
     public function packagings(array $filters, int $perPage): LengthAwarePaginator
@@ -40,27 +45,63 @@ class PackagingManagementService
     }
 
     /** @param array<string, mixed> $data */
-    public function createPackaging(array $data): Packaging
+    public function createPackaging(array $data, User $actor): Packaging
     {
         $attributes = $this->prepareAttributes($data);
         $attributes['image'] = $this->storeImage($data['image'] ?? null);
 
-        return $this->packagingRepository->createPackaging($attributes);
+        return DB::transaction(function () use ($attributes, $data, $actor): Packaging {
+            $packaging = $this->packagingRepository->createPackaging($attributes);
+
+            if ($packaging->is_deposit_required && (float) $packaging->deposit_amount > 0) {
+                $this->depositLedgerService->recordChange([
+                    'packaging_id' => $packaging->id,
+                    'previous_amount' => '0.00',
+                    'new_amount' => $packaging->deposit_amount,
+                    'effective_at' => now(),
+                    'changed_by' => $actor->id,
+                    'reason' => filled($data['deposit_change_reason'] ?? null)
+                        ? trim($data['deposit_change_reason'])
+                        : 'Valeur initiale de la consigne.',
+                ]);
+            }
+
+            return $packaging;
+        });
     }
 
     /** @param array<string, mixed> $data */
-    public function updatePackaging(string $encryptedId, array $data): Packaging
+    public function updatePackaging(string $encryptedId, array $data, User $actor): Packaging
     {
         $packaging = $this->findPackaging($encryptedId);
         $oldImage = $packaging->image;
+        $previousDepositAmount = $packaging->is_deposit_required ? $packaging->deposit_amount : '0.00';
         $attributes = $this->prepareAttributes($data, $packaging);
+        $newDepositAmount = $attributes['is_deposit_required'] ? $attributes['deposit_amount'] : '0.00';
         $newImage = $this->storeImage($data['image'] ?? null);
 
         if ($newImage !== null) {
             $attributes['image'] = $newImage;
         }
 
-        $updatedPackaging = $this->packagingRepository->updatePackaging($packaging, $attributes);
+        $updatedPackaging = DB::transaction(function () use ($attributes, $data, $packaging, $actor, $previousDepositAmount, $newDepositAmount): Packaging {
+            $packaging = $this->packagingRepository->updatePackaging($packaging, $attributes);
+
+            if ($this->amountInCents($previousDepositAmount) !== $this->amountInCents($newDepositAmount)) {
+                $this->depositLedgerService->recordChange([
+                    'packaging_id' => $packaging->id,
+                    'previous_amount' => $previousDepositAmount,
+                    'new_amount' => $newDepositAmount,
+                    'effective_at' => now(),
+                    'changed_by' => $actor->id,
+                    'reason' => filled($data['deposit_change_reason'] ?? null)
+                        ? trim($data['deposit_change_reason'])
+                        : 'Montant modifié depuis la fiche emballage.',
+                ]);
+            }
+
+            return $packaging;
+        });
 
         if ($newImage !== null && $oldImage !== null) {
             Storage::disk('public')->delete($oldImage);
@@ -130,6 +171,11 @@ class PackagingManagementService
         }
 
         return $image->store('packagings', 'public');
+    }
+
+    private function amountInCents(string|int|float $amount): int
+    {
+        return (int) round((float) $amount * 100);
     }
 
     private function findPackaging(string $encryptedId, bool $withTrashed = false): Packaging

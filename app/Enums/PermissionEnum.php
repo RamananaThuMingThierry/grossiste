@@ -82,4 +82,36 @@ enum PermissionEnum: string
     // Reports
     case REPORTS_VIEW = 'reports.view';
     case REPORTS_EXPORT = 'reports.export';
+
+    // Tableau de bord
+    case PACKAGING_DASHBOARD_VIEW = 'packaging.dashboard.view';
+
+    // Stocks
+    case PACKAGING_STOCKS_VIEW = 'packaging.stocks.view';
+    case PACKAGING_STOCKS_EXPORT = 'packaging.stocks.export';
+
+    // Mouvements
+    case PACKAGING_MOVEMENTS_VIEW = 'packaging.movements.view';
+    case PACKAGING_MOVEMENTS_EXPORT = 'packaging.movements.export';
+
+    // Inventaires
+    case PACKAGING_INVENTORIES_VIEW = 'packaging.inventories.view';
+    case PACKAGING_INVENTORIES_CREATE = 'packaging.inventories.create';
+    case PACKAGING_INVENTORIES_UPDATE = 'packaging.inventories.update';
+    case PACKAGING_INVENTORIES_COUNT = 'packaging.inventories.count';
+    case PACKAGING_INVENTORIES_VALIDATE = 'packaging.inventories.validate';
+    case PACKAGING_INVENTORIES_CANCEL = 'packaging.inventories.cancel';
+    case PACKAGING_INVENTORIES_EXPORT = 'packaging.inventories.export';
+
+    // Registre comptable
+    case PACKAGING_DEPOSITS_VIEW = 'packaging.deposits.view';
+    case PACKAGING_DEPOSITS_EXPORT = 'packaging.deposits.export';
+
+    // Historique des valeurs
+    case PACKAGING_DEPOSIT_HISTORIES_VIEW = 'packaging.deposit-histories.view';
+
+    // Alertes et rapports
+    case PACKAGING_ALERTS_VIEW = 'packaging.alerts.view';
+    case PACKAGING_REPORTS_VIEW = 'packaging.reports.view';
+    case PACKAGING_REPORTS_EXPORT = 'packaging.reports.export';
 }

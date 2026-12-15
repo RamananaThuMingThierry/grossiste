@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Packaging extends Model
@@ -41,5 +42,15 @@ class Packaging extends Model
     public function packagingType(): BelongsTo
     {
         return $this->belongsTo(PackagingType::class);
+    }
+
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(PackagingStock::class);
+    }
+
+    public function depositLedgers(): HasMany
+    {
+        return $this->hasMany(DepositLedger::class);
     }
 }

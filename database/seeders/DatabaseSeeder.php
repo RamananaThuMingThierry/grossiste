@@ -22,6 +22,11 @@ class DatabaseSeeder extends Seeder
         $this->call([
             PermissionSeeder::class,
             RoleSeeder::class,
+            PackagingStockPermissionSeeder::class,
+            PackagingMovementPermissionSeeder::class,
+            PackagingInventoryPermissionSeeder::class,
+            PackagingDepositLedgerPermissionSeeder::class,
+            PackagingAlertPermissionSeeder::class,
             CompanySettingsSeeder::class,
             UserSeeder::class,
             WarehouseSeeder::class,
@@ -31,6 +36,11 @@ class DatabaseSeeder extends Seeder
             UnitSeeder::class,
             PackagingTypeSeeder::class,
             PackagingSeeder::class,
+            PackagingDepositLedgerSeeder::class,
+            PackagingStockSeeder::class,
+            PackagingMovementSeeder::class,
+            PackagingInventorySeeder::class,
+            PackagingInventoryItemSeeder::class,
             AuditLogSeeder::class,
         ]);
     }

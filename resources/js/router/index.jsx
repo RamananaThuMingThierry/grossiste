@@ -9,6 +9,11 @@ import { BrandsPage } from "../features/admin/BrandsPage";
 import { UnitsPage } from "../features/admin/UnitsPage";
 import { PackagingTypesPage } from "../features/admin/PackagingTypesPage";
 import { PackagingsPage } from "../features/admin/PackagingsPage";
+import { PackagingStockPage } from "../features/admin/PackagingStockPage";
+import { PackagingMovementsPage } from "../features/admin/PackagingMovementsPage";
+import { PackagingInventoriesPage } from "../features/admin/PackagingInventoriesPage";
+import { PackagingDepositLedgerPage } from "../features/admin/PackagingDepositLedgerPage";
+import { PackagingAlertsPage } from "../features/admin/PackagingAlertsPage";
 import { CategoryDetailsPage } from "../features/admin/CategoryDetailsPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
@@ -76,6 +81,34 @@ export const router = createBrowserRouter([
             {
                 path: "emballages",
                 element: <PackagingsPage />,
+            },
+            {
+                path: "packaging/dashboard",
+                element: <AdminSectionPage title="Tableau de bord des emballages" />,
+            },
+            {
+                path: "packaging/stock",
+                element: <PackagingStockPage />,
+            },
+            {
+                path: "packaging/movements",
+                element: <PackagingMovementsPage />,
+            },
+            {
+                path: "packaging/inventories",
+                element: <PackagingInventoriesPage />,
+            },
+            {
+                path: "packaging/deposit-register",
+                element: <PackagingDepositLedgerPage />,
+            },
+            {
+                path: "packaging/alerts",
+                element: <PackagingAlertsPage />,
+            },
+            {
+                path: "packaging/reports",
+                element: <AdminSectionPage title="Rapports sur les emballages" />,
             },
         ],
     },

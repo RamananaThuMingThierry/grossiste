@@ -5,7 +5,12 @@ use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BrandManagementController;
 use App\Http\Controllers\Api\V1\CategoryManagementController;
+use App\Http\Controllers\Api\V1\PackagingAlertManagementController;
+use App\Http\Controllers\Api\V1\PackagingDepositLedgerManagementController;
+use App\Http\Controllers\Api\V1\PackagingInventoryManagementController;
 use App\Http\Controllers\Api\V1\PackagingManagementController;
+use App\Http\Controllers\Api\V1\PackagingMovementManagementController;
+use App\Http\Controllers\Api\V1\PackagingStockManagementController;
 use App\Http\Controllers\Api\V1\PackagingTypeManagementController;
 use App\Http\Controllers\Api\V1\UnitManagementController;
 use App\Http\Controllers\Api\V1\UserManagementController;
@@ -101,6 +106,35 @@ Route::middleware('auth:sanctum')->prefix('admin/packagings')->group(function ()
     Route::put('/', [PackagingManagementController::class, 'update'])->middleware('permission:packagings.update');
     Route::delete('/', [PackagingManagementController::class, 'destroy'])->middleware('permission:packagings.delete');
     Route::post('/restore', [PackagingManagementController::class, 'restore'])->middleware('permission:packagings.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-stocks')->group(function (): void {
+    Route::get('/', [PackagingStockManagementController::class, 'index'])->middleware('permission:packaging.stocks.view');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-movements')->group(function (): void {
+    Route::get('/', [PackagingMovementManagementController::class, 'index'])->middleware('permission:packaging.movements.view');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-inventories')->group(function (): void {
+    Route::get('/', [PackagingInventoryManagementController::class, 'index'])->middleware('permission:packaging.inventories.view');
+    Route::post('/', [PackagingInventoryManagementController::class, 'store'])->middleware('permission:packaging.inventories.create');
+    Route::get('/{encryptedId}', [PackagingInventoryManagementController::class, 'show'])->middleware('permission:packaging.inventories.view');
+    Route::post('/{encryptedId}/start', [PackagingInventoryManagementController::class, 'start'])->middleware('permission:packaging.inventories.update');
+    Route::put('/{encryptedId}/counts', [PackagingInventoryManagementController::class, 'count'])->middleware('permission:packaging.inventories.count');
+    Route::post('/{encryptedId}/submit', [PackagingInventoryManagementController::class, 'submit'])->middleware('permission:packaging.inventories.update');
+    Route::post('/{encryptedId}/validate', [PackagingInventoryManagementController::class, 'validateInventory'])->middleware('permission:packaging.inventories.validate');
+    Route::post('/{encryptedId}/cancel', [PackagingInventoryManagementController::class, 'cancel'])->middleware('permission:packaging.inventories.cancel');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-deposit-ledgers')->group(function (): void {
+    Route::get('/', [PackagingDepositLedgerManagementController::class, 'index'])
+        ->middleware('permission:packaging.deposits.view');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/packaging-alerts')->group(function (): void {
+    Route::get('/', [PackagingAlertManagementController::class, 'index'])
+        ->middleware('permission:packaging.alerts.view');
 });
 
 Route::middleware(['auth:sanctum', 'permission:audit_logs.view'])->prefix('admin/audit-logs')->group(function (): void {

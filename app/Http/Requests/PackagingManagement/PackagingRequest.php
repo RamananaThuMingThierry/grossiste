@@ -36,6 +36,7 @@ class PackagingRequest extends FormRequest
             'is_returnable' => ['required', 'boolean'],
             'is_deposit_required' => ['required', 'boolean'],
             'deposit_amount' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'],
+            'deposit_change_reason' => ['nullable', 'string', 'max:1000'],
             'cost_price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'],
             'is_active' => ['required', 'boolean'],
         ];
