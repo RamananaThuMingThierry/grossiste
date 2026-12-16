@@ -1,0 +1,41 @@
+# Démarrer les services
+    docker compose up -d
+
+# Vérifier les services
+    docker compose ps
+
+Les commandes Laravel avec Docker
+Voici les commandes que tu utiliseras quotidiennement.
+Avant (Windows)	Maintenant (Docker)
+
+* php -v	docker compose exec app php -v
+* php artisan migrate	=> docker compose exec app php artisan migrate
+* php artisan db:seed	=> docker compose exec app php artisan db:seed
+* php artisan tinker	=> docker compose exec app php artisan tinker
+* php artisan test	    => docker compose exec app php artisan test
+* composer install	    => docker compose exec app composer install
+* composer update	    => docker compose exec app composer update
+* npm install	        => docker compose exec node npm install
+* npm run build	        => docker compose exec node npm run build
+
+# Travailler directement dans le terminal Docker
+Une autre solution consiste à ouvrir un terminal Linux directement dans ton conteneur PHP.
+
+    docker compose exec app bash
+
+
+Tu seras dans le répertoire /var/www/html.
+
+Tu pourras alors utiliser tes commandes habituelles :
+    
+    php -v
+    
+    php artisan migrate
+    
+    php artisan make:model Product
+    
+    php artisan make:controller ProductController
+    
+    composer install
+    
+    php artisan test

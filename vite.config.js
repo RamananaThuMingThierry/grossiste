@@ -6,7 +6,10 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.jsx'],
+            input: [
+                'resources/css/app.css',
+                'resources/js/app.jsx',
+            ],
             refresh: true,
             fonts: [
                 bunny('Instrument Sans', {
@@ -16,16 +19,24 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
+
     server: {
-        watch: {
-            ignored: ['**/storage/framework/views/**'],
-        },
         host: '0.0.0.0',
         port: 5173,
         strictPort: true,
+
         hmr: {
-            host: '192.168.12.81',
-            port: 5173,
+            host: '192.168.10.13',
+            protocol: 'ws',
+            clientPort: 5173,
+        },
+
+        watch: {
+            usePolling: true,
+            interval: 300,
+            ignored: [
+                '**/storage/framework/views/**',
+            ],
         },
     },
 });
