@@ -5,10 +5,14 @@ namespace App\Services;
 use App\Interfaces\CategoryManagementInterface;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\Packaging;
 use App\Models\Product;
+use App\Models\ProductImage;
+use App\Models\ProductUnit;
 use App\Models\Unit;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
@@ -19,6 +23,8 @@ use Throwable;
 
 class CategoryManagementService
 {
+    private const string ProductImageDirectory = 'products/gallery';
+
     public function __construct(private CategoryManagementInterface $categoryRepository) {}
 
     /** @param array<string, mixed> $filters */
@@ -62,6 +68,22 @@ class CategoryManagementService
     }
 
     /** @return list<array{encrypted_id: string, code: string, name: string}> */
+    public function productAssignmentUnitOptions(Product $product): array
+    {
+        return $this->categoryRepository->productAssignmentUnitOptions($product)
+            ->map(fn (ProductUnit $unit): array => $unit->only(['encrypted_id', 'code', 'name']))
+            ->all();
+    }
+
+    /** @return list<array{encrypted_id: string, code: string, name: string}> */
+    public function availableProductPackagingOptions(Product $product): array
+    {
+        return $this->categoryRepository->availableProductPackagingOptions($product)
+            ->map(fn (Packaging $packaging): array => $packaging->only(['encrypted_id', 'code', 'name']))
+            ->all();
+    }
+
+    /** @return list<array{encrypted_id: string, code: string, name: string}> */
     public function productBrandOptions(): array
     {
         return $this->categoryRepository->activeProductBrands()
@@ -85,11 +107,15 @@ class CategoryManagementService
         return $this->categoryRepository->managedProductById($productId);
     }
 
-    public function managedProductEntries(Product $product, string $tab, int $page): ?Paginator
+    public function managedProductEntries(Product $product, string $tab, int $page, bool $archived = false): ?Paginator
     {
         $price = $product->baseProductUnit?->price;
 
         return match ($tab) {
+            'units' => $this->categoryRepository->productUnits($product, $page),
+            'images' => $this->categoryRepository->productImages($product, $page),
+            'barcodes' => $this->categoryRepository->productBarcodes($product, $page, $archived),
+            'packagings' => $this->categoryRepository->productPackagings($product, $page),
             'stock' => $this->categoryRepository->productStocks($product->id, $page),
             'movements' => $this->categoryRepository->productMovements($product->id, $page),
             'price-history' => $price ? $this->categoryRepository->productPriceHistory($price, $page) : null,
@@ -186,6 +212,311 @@ class CategoryManagementService
     public function deleteProduct(string $encryptedId): void
     {
         $this->categoryRepository->deleteProduct($this->decryptId($encryptedId, 'product_encrypted_id'));
+    }
+
+    /** @param array<string, mixed> $data */
+    public function saveProductUnit(array $data): void
+    {
+        $productId = $this->decryptId($data['product_encrypted_id'], 'product_encrypted_id');
+        $productUnitId = $this->decryptId($data['product_unit_encrypted_id'] ?? null, 'product_unit_encrypted_id');
+        $unitId = $this->decryptId($data['unit_encrypted_id'], 'unit_encrypted_id');
+
+        try {
+            $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($data, $productUnitId, $unitId): void {
+                $productUnit = $productUnitId === null ? null : $this->categoryRepository->productUnitById($product, $productUnitId);
+                $this->validateProductUnit($productUnit, $unitId, $data);
+
+                $baseProductUnit = $this->categoryRepository->ensureBaseProductUnit($product);
+                $wasDefault = $productUnit?->is_default;
+                $isDefault = (bool) $data['is_default'] || ($productUnit?->is_base && $wasDefault);
+                $savedUnit = $this->categoryRepository->saveProductUnit($product, $productUnit, [
+                    'unit_id' => $unitId,
+                    'code' => $data['code'],
+                    'name' => $data['name'],
+                    'conversion_factor' => $data['conversion_factor'],
+                    'description' => $data['description'] ?? null,
+                    'is_default' => $isDefault,
+                    'is_active' => (bool) $data['is_active'],
+                    'sort_order' => $data['sort_order'],
+                ]);
+
+                if ($isDefault) {
+                    $this->categoryRepository->clearOtherDefaultProductUnits($product, $savedUnit);
+                } elseif ($wasDefault) {
+                    $this->categoryRepository->saveProductUnit($product, $baseProductUnit, ['is_default' => true]);
+                }
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'code' => 'Ce code ou cette combinaison d’unité et de facteur de conversion existe déjà.',
+            ]);
+        }
+    }
+
+    public function deleteProductUnit(string $productEncryptedId, string $productUnitEncryptedId): void
+    {
+        $productId = $this->decryptId($productEncryptedId, 'product_encrypted_id');
+        $productUnitId = $this->decryptId($productUnitEncryptedId, 'product_unit_encrypted_id');
+
+        $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($productUnitId): void {
+            $productUnit = $this->categoryRepository->productUnitById($product, $productUnitId);
+            if ($productUnit->is_base) {
+                throw ValidationException::withMessages([
+                    'product_unit_encrypted_id' => 'L’unité de base ne peut pas être supprimée.',
+                ]);
+            }
+
+            $this->categoryRepository->deleteProductUnit($productUnit);
+
+            if ($productUnit->is_default) {
+                $baseProductUnit = $this->categoryRepository->ensureBaseProductUnit($product);
+                $this->categoryRepository->saveProductUnit($product, $baseProductUnit, ['is_default' => true]);
+            }
+        });
+    }
+
+    /**
+     * @param array{
+     *     product_encrypted_id: string, product_image_encrypted_id?: string, product_unit_encrypted_id?: ?string,
+     *     image?: ?UploadedFile, alt_text?: ?string, is_primary: bool|string|int, sort_order: int|string, is_active: bool|string|int
+     * } $data
+     */
+    public function saveProductImage(array $data): void
+    {
+        $productId = $this->decryptId($data['product_encrypted_id'], 'product_encrypted_id');
+        $imageId = $this->decryptId($data['product_image_encrypted_id'] ?? null, 'product_image_encrypted_id');
+        $unitId = $this->decryptId($data['product_unit_encrypted_id'] ?? null, 'product_unit_encrypted_id');
+        $isPrimary = (bool) $data['is_primary'];
+        $isActive = (bool) $data['is_active'];
+        if ($isPrimary && ! $isActive) {
+            throw ValidationException::withMessages(['is_primary' => 'Une image principale doit être active.']);
+        }
+
+        $attributes = [
+            'product_unit_id' => $unitId,
+            'alt_text' => $data['alt_text'] ?? null,
+            'is_primary' => $isPrimary,
+            'is_active' => $isActive,
+            'sort_order' => $data['sort_order'],
+        ];
+        $upload = $data['image'] ?? null;
+        $path = null;
+        if ($upload !== null) {
+            $attributes += [
+                'disk' => 'public',
+                'original_name' => mb_substr($upload->getClientOriginalName(), 0, 255),
+                'mime_type' => $upload->getMimeType(),
+                'size' => $upload->getSize(),
+            ];
+            $path = $upload->store(self::ProductImageDirectory, 'public');
+            if ($path === false) {
+                throw ValidationException::withMessages(['image' => 'L’image du produit n’a pas pu être enregistrée.']);
+            }
+            $attributes['path'] = $path;
+        }
+
+        try {
+            $previousFile = $this->categoryRepository->withLockedProduct(
+                $productId,
+                function (Product $product) use ($imageId, $unitId, $attributes, $path): ?array {
+                    $image = $imageId === null ? null : $this->categoryRepository->productImageById($product, $imageId);
+                    $this->validateProductAssignmentUnit($product, $unitId, $image?->product_unit_id);
+
+                    $previousFile = $path !== null ? $image?->only(['disk', 'path']) : null;
+                    $savedImage = $this->categoryRepository->saveProductImage($product, $image, $attributes);
+                    if ($savedImage->is_primary) {
+                        $this->categoryRepository->clearOtherPrimaryProductImages($product, $savedImage);
+                    }
+
+                    return $previousFile;
+                },
+            );
+        } catch (Throwable $exception) {
+            if ($path !== null) {
+                $this->deleteGalleryFile('public', $path);
+            }
+            throw $exception;
+        }
+
+        if ($previousFile !== null) {
+            $this->deleteGalleryFile($previousFile['disk'], $previousFile['path']);
+        }
+    }
+
+    public function deleteProductImage(string $productEncryptedId, string $imageEncryptedId): void
+    {
+        $productId = $this->decryptId($productEncryptedId, 'product_encrypted_id');
+        $imageId = $this->decryptId($imageEncryptedId, 'product_image_encrypted_id');
+        $image = $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($imageId): ProductImage {
+            $image = $this->categoryRepository->productImageById($product, $imageId);
+            $this->categoryRepository->deleteProductImage($image);
+
+            return $image;
+        });
+
+        $this->deleteGalleryFile($image->disk, $image->path);
+    }
+
+    /**
+     * @param array{
+     *     product_encrypted_id: string, product_barcode_encrypted_id?: string, product_unit_encrypted_id?: ?string,
+     *     barcode: string, type?: ?string, is_primary: bool|string|int, is_active: bool|string|int
+     * } $data
+     */
+    public function saveProductBarcode(array $data): void
+    {
+        $productId = $this->decryptId($data['product_encrypted_id'], 'product_encrypted_id');
+        $barcodeId = $this->decryptId($data['product_barcode_encrypted_id'] ?? null, 'product_barcode_encrypted_id');
+        $unitId = $this->decryptId($data['product_unit_encrypted_id'] ?? null, 'product_unit_encrypted_id');
+        $isPrimary = (bool) $data['is_primary'];
+        $isActive = (bool) $data['is_active'];
+        if ($isPrimary && ! $isActive) {
+            throw ValidationException::withMessages(['is_primary' => 'Un code-barres principal doit être actif.']);
+        }
+
+        $attributes = [
+            'product_unit_id' => $unitId,
+            'barcode' => $data['barcode'],
+            'type' => $data['type'] ?? null,
+            'is_primary' => $isPrimary,
+            'is_active' => $isActive,
+        ];
+
+        try {
+            $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($barcodeId, $unitId, $attributes): void {
+                $barcode = $barcodeId === null ? null : $this->categoryRepository->productBarcodeById($product, $barcodeId);
+                $this->validateProductAssignmentUnit($product, $unitId, $barcode?->product_unit_id);
+
+                $savedBarcode = $this->categoryRepository->saveProductBarcode($product, $barcode, $attributes);
+                if ($savedBarcode->is_primary) {
+                    $this->categoryRepository->clearOtherPrimaryProductBarcodes($product, $savedBarcode);
+                }
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['barcode' => 'Ce code-barres est déjà enregistré. Les codes-barres archivés restent réservés.']);
+        }
+    }
+
+    public function updateProductBarcodeArchive(string $productEncryptedId, string $barcodeEncryptedId, bool $archiving): void
+    {
+        $productId = $this->decryptId($productEncryptedId, 'product_encrypted_id');
+        $barcodeId = $this->decryptId($barcodeEncryptedId, 'product_barcode_encrypted_id');
+
+        $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($barcodeId, $archiving): void {
+            $barcode = $this->categoryRepository->productBarcodeById($product, $barcodeId, archived: ! $archiving);
+            if ($archiving) {
+                $this->categoryRepository->archiveProductBarcode($barcode);
+
+                return;
+            }
+
+            $restoreAsPrimary = $barcode->is_primary
+                && $barcode->is_active
+                && ! $this->categoryRepository->hasActivePrimaryProductBarcode($product, $barcode->product_unit_id);
+
+            $this->categoryRepository->restoreProductBarcode($barcode, $restoreAsPrimary);
+        });
+    }
+
+    /**
+     * @param array{
+     *     product_encrypted_id: string, product_packaging_encrypted_id?: string, packaging_encrypted_id: string,
+     *     quantity_per_packaging?: string|int|float|null, description?: ?string, is_primary: bool|string|int, is_active: bool|string|int
+     * } $data
+     */
+    public function saveProductPackaging(array $data): void
+    {
+        $productId = $this->decryptId($data['product_encrypted_id'], 'product_encrypted_id');
+        $associationId = $this->decryptId($data['product_packaging_encrypted_id'] ?? null, 'product_packaging_encrypted_id');
+        $packagingId = $this->decryptId($data['packaging_encrypted_id'], 'packaging_encrypted_id');
+        $isPrimary = (bool) $data['is_primary'];
+        $isActive = (bool) $data['is_active'];
+        if ($isPrimary && ! $isActive) {
+            throw ValidationException::withMessages(['is_primary' => 'L’association doit être active pour définir l’emballage principal.']);
+        }
+
+        $attributes = [
+            'packaging_id' => $packagingId,
+            'description' => $data['description'] ?? null,
+            'is_primary' => $isPrimary,
+            'is_active' => $isActive,
+        ];
+        if (array_key_exists('quantity_per_packaging', $data)) {
+            $attributes['quantity_per_packaging'] = $data['quantity_per_packaging'];
+        }
+
+        try {
+            $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($associationId, $packagingId, $attributes): void {
+                $association = $associationId === null ? null : $this->categoryRepository->productPackagingById($product, $associationId);
+                if ($association?->packaging_id !== $packagingId && ! $this->categoryRepository->activePackagingExists($packagingId)) {
+                    throw ValidationException::withMessages(['packaging_encrypted_id' => 'Cet emballage est indisponible dans le catalogue.']);
+                }
+
+                $savedAssociation = $this->categoryRepository->saveProductPackaging($product, $association, $attributes);
+                if ($savedAssociation->is_primary) {
+                    $this->categoryRepository->clearOtherPrimaryProductPackagings($product, $savedAssociation);
+                }
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['packaging_encrypted_id' => 'Cet emballage est déjà associé à ce produit.']);
+        }
+    }
+
+    public function deleteProductPackaging(string $productEncryptedId, string $associationEncryptedId): void
+    {
+        $productId = $this->decryptId($productEncryptedId, 'product_encrypted_id');
+        $associationId = $this->decryptId($associationEncryptedId, 'product_packaging_encrypted_id');
+
+        $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($associationId): void {
+            $association = $this->categoryRepository->productPackagingById($product, $associationId);
+            $this->categoryRepository->deleteProductPackaging($association);
+        });
+    }
+
+    private function validateProductAssignmentUnit(Product $product, ?int $unitId, ?int $previousUnitId): void
+    {
+        if ($unitId === null || $unitId === $previousUnitId) {
+            return;
+        }
+
+        try {
+            $this->categoryRepository->productUnitById($product, $unitId);
+        } catch (ModelNotFoundException) {
+            throw ValidationException::withMessages(['product_unit_encrypted_id' => 'Cette unité est indisponible pour ce produit.']);
+        }
+    }
+
+    private function deleteGalleryFile(string $disk, string $path): void
+    {
+        if ($disk !== 'public' || ! str_starts_with($path, self::ProductImageDirectory.'/')) {
+            return;
+        }
+
+        try {
+            if (! $this->categoryRepository->publicProductImagePathInUse($path) && ! Storage::disk($disk)->delete($path)) {
+                report('Impossible de supprimer le fichier d’une image produit.');
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function validateProductUnit(?ProductUnit $productUnit, int $unitId, array $data): void
+    {
+        if ($productUnit?->is_base && ($productUnit->unit_id !== $unitId || (float) $data['conversion_factor'] !== 1.0 || ! $data['is_active'])) {
+            throw ValidationException::withMessages([
+                'unit_encrypted_id' => 'L’unité de base doit rester active et conserver son unité de mesure et un facteur de 1.',
+            ]);
+        }
+
+        if ($productUnit?->unit_id !== $unitId && $this->categoryRepository->activeProductUnitById($unitId) === null) {
+            throw ValidationException::withMessages(['unit_encrypted_id' => 'L’unité de mesure sélectionnée est indisponible.']);
+        }
+
+        if ($data['is_default'] && ! $data['is_active']) {
+            throw ValidationException::withMessages(['is_default' => 'L’unité par défaut doit être active.']);
+        }
     }
 
     /**

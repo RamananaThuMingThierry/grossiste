@@ -7,18 +7,26 @@ use App\Interfaces\CategoryManagementInterface;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CompanySetting;
+use App\Models\Packaging;
 use App\Models\Product;
+use App\Models\ProductBarcode;
+use App\Models\ProductImage;
+use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Stock;
 use App\Models\StockMovement;
 use App\Models\Unit;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CategoryManagementRepository implements CategoryManagementInterface
 {
@@ -66,7 +74,7 @@ class CategoryManagementRepository implements CategoryManagementInterface
     {
         $products = fn (HasMany $relation): HasMany => $relation
             ->select('id', 'category_id', 'base_unit_id', 'brand_id', 'code', 'name', 'slug', 'description', 'reference', 'image', 'track_stock', 'is_active')
-            ->with(['baseUnit:id,name', 'brand:id,code,name', 'baseProductUnit.price'])
+            ->with(['baseUnit:id,name', 'brand:id,code,name', 'baseProductUnit.price', 'primaryImage:id,product_id,path,disk'])
             ->orderBy('name')
             ->orderBy('id');
 
@@ -151,8 +159,228 @@ class CategoryManagementRepository implements CategoryManagementInterface
     public function managedProductById(int $id): Product
     {
         return Product::query()
-            ->with(['category:id,name', 'baseUnit:id,name', 'brand:id,code,name', 'baseProductUnit.price'])
+            ->with([
+                'category:id,name', 'baseUnit:id,name', 'brand:id,code,name', 'baseProductUnit.price', 'primaryImage:id,product_id,path,disk',
+            ])
             ->findOrFail($id);
+    }
+
+    public function productUnits(Product $product, int $page): Paginator
+    {
+        return $product->productUnits()
+            ->with([
+                'unit:id,code,name,symbol',
+                'previewImage' => fn (HasOne $image): HasOne => $this->selectUnitPreviewImage($image, $product),
+            ])
+            ->orderByDesc('is_base')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->simplePaginate(15, ['*'], 'page', $page);
+    }
+
+    public function withLockedProduct(int $id, Closure $operation): mixed
+    {
+        return DB::transaction(fn () => $operation(Product::query()->lockForUpdate()->findOrFail($id)));
+    }
+
+    public function productImages(Product $product, int $page): Paginator
+    {
+        return $product->images()
+            ->with('productUnit:id,code,name')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->simplePaginate(15, ['*'], 'page', $page);
+    }
+
+    public function productAssignmentUnitOptions(Product $product): Collection
+    {
+        return $product->productUnits()->orderBy('name')->orderBy('id')->get(['id', 'code', 'name']);
+    }
+
+    public function productBarcodes(Product $product, int $page, bool $archived): Paginator
+    {
+        $barcodes = $product->barcodes();
+        if ($archived) {
+            $barcodes->onlyTrashed();
+        }
+
+        return $barcodes
+            ->with([
+                'productUnit:id,code,name',
+                'productUnit.previewImage' => fn (HasOne $image): HasOne => $this->selectUnitPreviewImage($image, $product),
+            ])
+            ->orderByDesc('is_primary')
+            ->orderBy('barcode')
+            ->orderBy('id')
+            ->simplePaginate(15, ['*'], 'page', $page);
+    }
+
+    private function selectUnitPreviewImage(HasOne $image, Product $product): HasOne
+    {
+        return $image->where('product_id', $product->id)
+            ->select('id', 'product_unit_id', 'disk', 'path', 'alt_text');
+    }
+
+    public function productPackagings(Product $product, int $page): Paginator
+    {
+        return $product->productPackagings()
+            ->with([
+                'packaging:id,packaging_type_id,code,name,image,is_deposit_required,deposit_amount,is_reusable,is_active,deleted_at',
+                'packaging.packagingType' => fn (BelongsTo $type): BelongsTo => $type->withTrashed()->select('id', 'name'),
+            ])
+            ->orderByDesc('is_primary')
+            ->orderBy('id')
+            ->simplePaginate(15, ['*'], 'page', $page);
+    }
+
+    public function availableProductPackagingOptions(Product $product): Collection
+    {
+        return Packaging::query()
+            ->where('is_active', true)
+            ->whereNotIn('id', $product->productPackagings()->select('packaging_id')->getQuery())
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'code', 'name']);
+    }
+
+    public function activePackagingExists(int $id): bool
+    {
+        return Packaging::query()->whereKey($id)->where('is_active', true)->exists();
+    }
+
+    public function productPackagingById(Product $product, int $id): ProductPackaging
+    {
+        return $product->productPackagings()->findOrFail($id);
+    }
+
+    public function saveProductPackaging(Product $product, ?ProductPackaging $association, array $attributes): ProductPackaging
+    {
+        $association ??= $product->productPackagings()->make();
+        $association->fill($attributes)->save();
+
+        return $association;
+    }
+
+    public function clearOtherPrimaryProductPackagings(Product $product, ProductPackaging $primary): void
+    {
+        $product->productPackagings()
+            ->where('is_primary', true)
+            ->whereKeyNot($primary->id)
+            ->get()
+            ->each(fn (ProductPackaging $association) => $association->update(['is_primary' => false]));
+    }
+
+    public function deleteProductPackaging(ProductPackaging $association): void
+    {
+        $association->delete();
+    }
+
+    public function productBarcodeById(Product $product, int $id, bool $archived = false): ProductBarcode
+    {
+        $barcodes = $product->barcodes();
+        if ($archived) {
+            $barcodes->onlyTrashed();
+        }
+
+        return $barcodes->findOrFail($id);
+    }
+
+    public function saveProductBarcode(Product $product, ?ProductBarcode $barcode, array $attributes): ProductBarcode
+    {
+        $barcode ??= $product->barcodes()->make();
+        $barcode->fill($attributes)->save();
+
+        return $barcode;
+    }
+
+    public function clearOtherPrimaryProductBarcodes(Product $product, ProductBarcode $primary): void
+    {
+        $this->primaryProductBarcodes($product, $primary->product_unit_id)
+            ->whereKeyNot($primary->id)
+            ->get()
+            ->each(fn (ProductBarcode $barcode) => $barcode->update(['is_primary' => false]));
+    }
+
+    public function hasActivePrimaryProductBarcode(Product $product, ?int $productUnitId): bool
+    {
+        return $this->primaryProductBarcodes($product, $productUnitId)->where('is_active', true)->exists();
+    }
+
+    public function archiveProductBarcode(ProductBarcode $barcode): void
+    {
+        $barcode->delete();
+    }
+
+    public function restoreProductBarcode(ProductBarcode $barcode, bool $isPrimary): void
+    {
+        $barcode->is_primary = $isPrimary;
+        $barcode->restore();
+    }
+
+    private function primaryProductBarcodes(Product $product, ?int $productUnitId): HasMany
+    {
+        return $product->barcodes()->where('product_unit_id', $productUnitId)->where('is_primary', true);
+    }
+
+    public function productImageById(Product $product, int $id): ProductImage
+    {
+        return $product->images()->findOrFail($id);
+    }
+
+    public function saveProductImage(Product $product, ?ProductImage $image, array $attributes): ProductImage
+    {
+        $image ??= $product->images()->make();
+        $image->fill($attributes)->save();
+
+        return $image;
+    }
+
+    public function clearOtherPrimaryProductImages(Product $product, ProductImage $primary): void
+    {
+        $product->images()
+            ->where('product_unit_id', $primary->product_unit_id)
+            ->where('is_primary', true)
+            ->whereKeyNot($primary->id)
+            ->get()
+            ->each(fn (ProductImage $image) => $image->update(['is_primary' => false]));
+    }
+
+    public function deleteProductImage(ProductImage $image): void
+    {
+        $image->delete();
+    }
+
+    public function publicProductImagePathInUse(string $path): bool
+    {
+        return ProductImage::query()->where('disk', 'public')->where('path', $path)->exists()
+            || Product::withTrashed()->where('image', $path)->exists();
+    }
+
+    public function productUnitById(Product $product, int $id): ProductUnit
+    {
+        return $product->productUnits()->findOrFail($id);
+    }
+
+    public function saveProductUnit(Product $product, ?ProductUnit $productUnit, array $attributes): ProductUnit
+    {
+        $productUnit ??= $product->productUnits()->make();
+        $productUnit->fill($attributes)->save();
+
+        return $productUnit;
+    }
+
+    public function clearOtherDefaultProductUnits(Product $product, ProductUnit $default): void
+    {
+        $product->productUnits()
+            ->where('is_default', true)
+            ->whereKeyNot($default->id)
+            ->get()
+            ->each(fn (ProductUnit $productUnit) => $productUnit->update(['is_default' => false]));
+    }
+
+    public function deleteProductUnit(ProductUnit $productUnit): void
+    {
+        $productUnit->delete();
     }
 
     public function productStocks(int $productId, int $page): Paginator
@@ -217,12 +445,14 @@ class CategoryManagementRepository implements CategoryManagementInterface
         });
     }
 
-    private function ensureBaseProductUnit(Product $product): ProductUnit
+    public function ensureBaseProductUnit(Product $product): ProductUnit
     {
-        return $product->baseProductUnit()->firstOrCreate([], [
+        return $product->baseProductUnit()->firstOrCreate([], fn (): array => [
             'unit_id' => $product->base_unit_id,
+            'code' => 'BASE-'.Str::ulid(),
+            'name' => $product->baseUnit->name,
             'is_base' => true,
-            'is_default' => true,
+            'is_default' => $product->productUnits()->where('is_default', true)->doesntExist(),
         ]);
     }
 

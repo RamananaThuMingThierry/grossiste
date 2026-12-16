@@ -7,13 +7,25 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CategoryManagement\CategoryRequest;
 use App\Http\Requests\CategoryManagement\DeleteCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\DeleteCategoryRequest;
+use App\Http\Requests\CategoryManagement\DeleteProductImageRequest;
+use App\Http\Requests\CategoryManagement\DeleteProductPackagingRequest;
+use App\Http\Requests\CategoryManagement\DeleteProductUnitRequest;
 use App\Http\Requests\CategoryManagement\ManageCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\RestoreCategoryRequest;
 use App\Http\Requests\CategoryManagement\SaveCategoryProductRequest;
+use App\Http\Requests\CategoryManagement\SaveProductBarcodeRequest;
+use App\Http\Requests\CategoryManagement\SaveProductImageRequest;
+use App\Http\Requests\CategoryManagement\SaveProductPackagingRequest;
+use App\Http\Requests\CategoryManagement\SaveProductUnitRequest;
+use App\Http\Requests\CategoryManagement\UpdateProductBarcodeArchiveRequest;
 use App\Http\Requests\CategoryManagement\UpdateProductPricesRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductBarcode;
+use App\Models\ProductImage;
+use App\Models\ProductPackaging;
 use App\Models\ProductPriceHistory;
+use App\Models\ProductUnit;
 use App\Models\Stock;
 use App\Models\StockMovement;
 use App\Services\CategoryManagementService;
@@ -77,19 +89,51 @@ class CategoryManagementController extends Controller
     {
         $product = $service->managedProduct($request->validated('product_encrypted_id'));
         $tab = $request->validated('tab', 'prices');
-        $entries = $service->managedProductEntries($product, $tab, (int) $request->validated('page', 1));
+        $entries = $service->managedProductEntries(
+            $product,
+            $tab,
+            (int) $request->validated('page', 1),
+            (bool) $request->validated('archived', false),
+        );
+        $canDelete = $request->user()->can('categories.delete');
+        $productPayload = $this->productPayload($product, true);
+        $entryPayload = $tab === 'barcodes'
+            ? fn (ProductBarcode $barcode): array => $this->productBarcodePayload($barcode, $productPayload['image_url'])
+            : $this->productManagementEntry(...);
 
         return response()->json([
             'product' => [
-                ...$this->productPayload($product, true),
+                ...$productPayload,
                 'category' => $product->category?->only(['encrypted_id', 'name']),
             ],
             'currency' => $service->productCurrency(),
-            'entries' => $entries === null ? [] : array_map($this->productManagementEntry(...), $entries->items()),
+            'entries' => $entries === null ? [] : array_map($entryPayload, $entries->items()),
             'pagination' => $entries === null ? null : [
                 'page' => $entries->currentPage(),
                 'has_more' => $entries->hasMorePages(),
             ],
+            ...match ($tab) {
+                'units' => [
+                    'product_unit_options' => $service->productUnitOptions(),
+                    'abilities' => ['delete' => $canDelete],
+                ],
+                'images' => [
+                    'image_unit_options' => $service->productAssignmentUnitOptions($product),
+                    'abilities' => ['delete' => $canDelete],
+                ],
+                'barcodes' => [
+                    'barcode_unit_options' => $service->productAssignmentUnitOptions($product),
+                    'abilities' => [
+                        'delete' => $canDelete,
+                        'restore' => $request->user()->can('categories.restore'),
+                    ],
+                ],
+                'packagings' => [
+                    'packaging_options' => $service->availableProductPackagingOptions($product),
+                    'abilities' => ['delete' => $canDelete],
+                ],
+                default => [],
+            },
         ]);
     }
 
@@ -105,6 +149,84 @@ class CategoryManagementController extends Controller
         $service->updateProductPrices($request->validated(), $request->user()->id);
 
         return response()->json(['message' => 'Prix enregistrés.']);
+    }
+
+    public function saveProductUnit(SaveProductUnitRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->saveProductUnit($request->validated());
+
+        return $request->isMethod('POST')
+            ? response()->json(['message' => 'Unité ajoutée.'], 201)
+            : response()->json(['message' => 'Unité modifiée.']);
+    }
+
+    public function destroyProductUnit(DeleteProductUnitRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->deleteProductUnit(
+            $request->validated('product_encrypted_id'),
+            $request->validated('product_unit_encrypted_id'),
+        );
+
+        return response()->json(['message' => 'Unité supprimée.']);
+    }
+
+    public function saveProductImage(SaveProductImageRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->saveProductImage($request->validated());
+
+        return $request->isMethod('POST')
+            ? response()->json(['message' => 'Image ajoutée.'], 201)
+            : response()->json(['message' => 'Image modifiée.']);
+    }
+
+    public function destroyProductImage(DeleteProductImageRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->deleteProductImage(
+            $request->validated('product_encrypted_id'),
+            $request->validated('product_image_encrypted_id'),
+        );
+
+        return response()->json(['message' => 'Image supprimée.']);
+    }
+
+    public function saveProductBarcode(SaveProductBarcodeRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->saveProductBarcode($request->validated());
+
+        return $request->isMethod('POST')
+            ? response()->json(['message' => 'Code-barres ajouté.'], 201)
+            : response()->json(['message' => 'Code-barres modifié.']);
+    }
+
+    public function updateProductBarcodeArchive(UpdateProductBarcodeArchiveRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $archiving = $request->isMethod('DELETE');
+        $service->updateProductBarcodeArchive(
+            $request->validated('product_encrypted_id'),
+            $request->validated('product_barcode_encrypted_id'),
+            $archiving,
+        );
+
+        return response()->json(['message' => $archiving ? 'Code-barres archivé.' : 'Code-barres restauré.']);
+    }
+
+    public function saveProductPackaging(SaveProductPackagingRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->saveProductPackaging($request->validated());
+
+        return $request->isMethod('POST')
+            ? response()->json(['message' => 'Emballage associé.'], 201)
+            : response()->json(['message' => 'Association modifiée.']);
+    }
+
+    public function destroyProductPackaging(DeleteProductPackagingRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->deleteProductPackaging(
+            $request->validated('product_encrypted_id'),
+            $request->validated('product_packaging_encrypted_id'),
+        );
+
+        return response()->json(['message' => 'Emballage retiré du produit.']);
     }
 
     public function destroyProduct(DeleteCategoryProductRequest $request, CategoryManagementService $service): JsonResponse
@@ -219,17 +341,21 @@ class CategoryManagementController extends Controller
     private function productPayload(Product $product, bool $canUpdate): array
     {
         $price = $product->baseProductUnit?->price;
+        $primaryImage = $product->primaryImage;
+        $fallbackImageUrl = $product->image ? Storage::disk('public')->url($product->image) : null;
 
         return [
             'encrypted_id' => $product->encrypted_id,
             'code' => $product->code,
             'name' => $product->name,
-            'image_url' => $product->image ? Storage::disk('public')->url($product->image) : null,
+            'image_url' => $primaryImage ? Storage::disk($primaryImage->disk)->url($primaryImage->path) : $fallbackImageUrl,
             'base_unit' => $product->baseUnit?->name,
             'is_active' => $product->is_active,
             'reference_price' => $price?->reference_price,
             'currency' => $price?->currency,
             ...($canUpdate ? [
+                'fallback_image_url' => $fallbackImageUrl,
+                'has_gallery_primary_image' => $primaryImage !== null,
                 'slug' => $product->slug,
                 'description' => $product->description,
                 'reference' => $product->reference,
@@ -241,9 +367,66 @@ class CategoryManagementController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function productManagementEntry(Stock|StockMovement|ProductPriceHistory $entry): array
+    private function productUnitPayload(ProductUnit $unit): array
+    {
+        return [
+            ...$unit->only([
+                'id', 'encrypted_id', 'code', 'name', 'conversion_factor', 'description',
+                'is_base', 'is_default', 'is_active', 'sort_order',
+            ]),
+            'unit' => $unit->unit?->only(['encrypted_id', 'code', 'name', 'symbol']),
+            'image' => $this->previewImagePayload($unit->previewImage),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function productBarcodePayload(ProductBarcode $barcode, ?string $productImageUrl): array
+    {
+        return [
+            ...$barcode->only(['id', 'encrypted_id', 'barcode', 'type', 'is_primary', 'is_active', 'deleted_at']),
+            'created_at' => $barcode->created_at?->toIso8601String(),
+            'product_unit' => $barcode->productUnit?->only(['encrypted_id', 'code', 'name']),
+            'image' => $barcode->product_unit_id === null
+                ? $this->previewImagePayload(null, $productImageUrl)
+                : $this->previewImagePayload($barcode->productUnit?->previewImage),
+        ];
+    }
+
+    /** @return array{url: string, alt_text: ?string}|null */
+    private function previewImagePayload(?ProductImage $image, ?string $fallbackUrl = null): ?array
+    {
+        $url = $image ? Storage::disk($image->disk)->url($image->path) : $fallbackUrl;
+
+        return $url !== null ? ['url' => $url, 'alt_text' => $image?->alt_text] : null;
+    }
+
+    /** @return array<string, mixed> */
+    private function productPackagingPayload(ProductPackaging $association): array
+    {
+        $packaging = $association->packaging;
+
+        return [
+            ...$association->only(['id', 'encrypted_id', 'description', 'quantity_per_packaging', 'is_primary', 'is_active']),
+            'packaging' => $packaging ? [
+                ...$packaging->only(['encrypted_id', 'code', 'name', 'is_reusable', 'is_deposit_required', 'deposit_amount']),
+                'image_url' => $packaging->image ? Storage::disk('public')->url($packaging->image) : null,
+                'packaging_type_name' => $packaging->packagingType?->name,
+                'is_available' => $packaging->is_active && ! $packaging->trashed(),
+            ] : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function productManagementEntry(ProductImage|ProductPackaging|ProductUnit|Stock|StockMovement|ProductPriceHistory $entry): array
     {
         return match (true) {
+            $entry instanceof ProductImage => [
+                ...$entry->only(['id', 'encrypted_id', 'original_name', 'alt_text', 'is_primary', 'is_active', 'sort_order']),
+                'image_url' => Storage::disk($entry->disk)->url($entry->path),
+                'product_unit' => $entry->productUnit?->only(['encrypted_id', 'code', 'name']),
+            ],
+            $entry instanceof ProductUnit => $this->productUnitPayload($entry),
+            $entry instanceof ProductPackaging => $this->productPackagingPayload($entry),
             $entry instanceof Stock => [
                 'id' => $entry->id,
                 'warehouse' => $entry->warehouse?->only(['code', 'name']),

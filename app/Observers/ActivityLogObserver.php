@@ -8,7 +8,11 @@ use App\Models\CompanySetting;
 use App\Models\Packaging;
 use App\Models\PackagingType;
 use App\Models\Product;
+use App\Models\ProductBarcode;
+use App\Models\ProductImage;
+use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
+use App\Models\ProductUnit;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
 use App\Models\Unit;
@@ -30,6 +34,10 @@ class ActivityLogObserver
 
     public function updated(Model $model): void
     {
+        if ($model instanceof ProductBarcode && $model->wasChanged('deleted_at') && ! $model->trashed()) {
+            return;
+        }
+
         $changedFields = array_values(array_diff(
             array_keys($model->getChanges()),
             ['created_at', 'updated_at', 'last_login_at'],
@@ -66,7 +74,11 @@ class ActivityLogObserver
             PackagingType::class => 'packaging_types',
             Packaging::class => 'packagings',
             Product::class => 'products',
+            ProductBarcode::class => 'product_barcodes',
+            ProductImage::class => 'product_images',
+            ProductPackaging::class => 'product_packagings',
             ProductPrice::class => 'product_prices',
+            ProductUnit::class => 'product_units',
             WarehouseUser::class => 'warehouses',
             RoleHasPermission::class => 'roles',
             default => null,

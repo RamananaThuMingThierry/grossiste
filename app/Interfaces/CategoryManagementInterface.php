@@ -4,9 +4,15 @@ namespace App\Interfaces;
 
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\Packaging;
 use App\Models\Product;
+use App\Models\ProductBarcode;
+use App\Models\ProductImage;
+use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
+use App\Models\ProductUnit;
 use App\Models\Unit;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Collection;
@@ -37,6 +43,74 @@ interface CategoryManagementInterface
     public function productCurrency(): string;
 
     public function managedProductById(int $id): Product;
+
+    public function productUnits(Product $product, int $page): Paginator;
+
+    /**
+     * @template TResult
+     *
+     * @param  Closure(Product): TResult  $operation
+     * @return TResult
+     */
+    public function withLockedProduct(int $id, Closure $operation): mixed;
+
+    public function productImages(Product $product, int $page): Paginator;
+
+    /** @return Collection<int, ProductUnit> */
+    public function productAssignmentUnitOptions(Product $product): Collection;
+
+    public function productBarcodes(Product $product, int $page, bool $archived): Paginator;
+
+    public function productPackagings(Product $product, int $page): Paginator;
+
+    /** @return Collection<int, Packaging> */
+    public function availableProductPackagingOptions(Product $product): Collection;
+
+    public function activePackagingExists(int $id): bool;
+
+    public function productPackagingById(Product $product, int $id): ProductPackaging;
+
+    /** @param array<string, mixed> $attributes */
+    public function saveProductPackaging(Product $product, ?ProductPackaging $association, array $attributes): ProductPackaging;
+
+    public function clearOtherPrimaryProductPackagings(Product $product, ProductPackaging $primary): void;
+
+    public function deleteProductPackaging(ProductPackaging $association): void;
+
+    public function productBarcodeById(Product $product, int $id, bool $archived = false): ProductBarcode;
+
+    /** @param array<string, mixed> $attributes */
+    public function saveProductBarcode(Product $product, ?ProductBarcode $barcode, array $attributes): ProductBarcode;
+
+    public function clearOtherPrimaryProductBarcodes(Product $product, ProductBarcode $primary): void;
+
+    public function hasActivePrimaryProductBarcode(Product $product, ?int $productUnitId): bool;
+
+    public function archiveProductBarcode(ProductBarcode $barcode): void;
+
+    public function restoreProductBarcode(ProductBarcode $barcode, bool $isPrimary): void;
+
+    public function productImageById(Product $product, int $id): ProductImage;
+
+    /** @param array<string, mixed> $attributes */
+    public function saveProductImage(Product $product, ?ProductImage $image, array $attributes): ProductImage;
+
+    public function clearOtherPrimaryProductImages(Product $product, ProductImage $primary): void;
+
+    public function deleteProductImage(ProductImage $image): void;
+
+    public function publicProductImagePathInUse(string $path): bool;
+
+    public function productUnitById(Product $product, int $id): ProductUnit;
+
+    public function ensureBaseProductUnit(Product $product): ProductUnit;
+
+    /** @param array<string, mixed> $attributes */
+    public function saveProductUnit(Product $product, ?ProductUnit $productUnit, array $attributes): ProductUnit;
+
+    public function clearOtherDefaultProductUnits(Product $product, ProductUnit $default): void;
+
+    public function deleteProductUnit(ProductUnit $productUnit): void;
 
     public function productStocks(int $productId, int $page): Paginator;
 

@@ -26,7 +26,11 @@ use App\Models\CompanySetting;
 use App\Models\Packaging;
 use App\Models\PackagingType;
 use App\Models\Product;
+use App\Models\ProductBarcode;
+use App\Models\ProductImage;
+use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
+use App\Models\ProductUnit;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
 use App\Models\Unit;
@@ -99,6 +103,10 @@ class AppServiceProvider extends ServiceProvider
         PackagingType::observe(ActivityLogObserver::class);
         Packaging::observe(ActivityLogObserver::class);
         Product::observe(ActivityLogObserver::class);
+        ProductBarcode::observe(ActivityLogObserver::class);
+        ProductImage::observe(ActivityLogObserver::class);
+        ProductPackaging::observe(ActivityLogObserver::class);
         ProductPrice::observe(ActivityLogObserver::class);
+        ProductUnit::observe(ActivityLogObserver::class);
     }
 }

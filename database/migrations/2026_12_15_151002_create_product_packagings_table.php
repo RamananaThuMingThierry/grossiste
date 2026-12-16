@@ -21,6 +21,8 @@ return new class extends Migration
                 ->constrained('packagings')
                 ->restrictOnDelete();
 
+            $table->decimal('quantity_per_packaging', 18, 6)->nullable();
+
             $table->text('description')->nullable();
 
             $table->boolean('is_primary')->default(false);

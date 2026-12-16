@@ -18,7 +18,8 @@ class ManageCategoryProductRequest extends FormRequest
     {
         return [
             'product_encrypted_id' => ['required', 'string', 'max:500'],
-            'tab' => ['sometimes', Rule::in(['prices', 'stock', 'movements', 'price-history'])],
+            'tab' => ['sometimes', Rule::in(['prices', 'units', 'images', 'barcodes', 'packagings', 'stock', 'movements', 'price-history'])],
+            'archived' => ['sometimes', 'boolean'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ];
     }

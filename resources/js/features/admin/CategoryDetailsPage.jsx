@@ -288,11 +288,11 @@ function ProductFormDialog({ category, product, units, brands, currency, onClose
                     </label>
                     <div className="space-y-2 sm:col-span-2">
                         <label className="block space-y-1.5 text-sm font-medium text-slate-700">
-                            Image principale
+                            {product?.has_gallery_primary_image ? "Image de secours" : "Image principale"}
                             <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => setImage(event.target.files?.[0] ?? null)} aria-describedby="product-image-formats" className={fieldClassName} />
                         </label>
                         <p id="product-image-formats" className="text-xs text-slate-500">JPEG, PNG, WebP ou GIF. 2 Mo maximum.</p>
-                        {(imagePreview || product?.image_url) && <img src={imagePreview || product.image_url} alt="Aperçu de l’image principale" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />}
+                        {(imagePreview || product?.fallback_image_url) && <img src={imagePreview || product.fallback_image_url} alt="Aperçu de l’image du produit" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />}
                     </div>
                     <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                         <input type="checkbox" name="track_stock" defaultChecked={product?.track_stock ?? true} className="rounded border-slate-300 text-emerald-800 focus:ring-emerald-700" />

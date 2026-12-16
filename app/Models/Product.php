@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -37,6 +38,35 @@ class Product extends Model
     public function baseProductUnit(): HasOne
     {
         return $this->hasOne(ProductUnit::class)->where('is_base', true);
+    }
+
+    public function productUnits(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class);
+    }
+
+    public function images(): HasMany
+    {
+        return $this->hasMany(ProductImage::class);
+    }
+
+    public function barcodes(): HasMany
+    {
+        return $this->hasMany(ProductBarcode::class);
+    }
+
+    public function productPackagings(): HasMany
+    {
+        return $this->hasMany(ProductPackaging::class);
+    }
+
+    public function primaryImage(): HasOne
+    {
+        return $this->hasOne(ProductImage::class)
+            ->whereNull('product_unit_id')
+            ->where('is_primary', true)
+            ->where('is_active', true)
+            ->orderBy('id');
     }
 
     public function baseUnit(): BelongsTo

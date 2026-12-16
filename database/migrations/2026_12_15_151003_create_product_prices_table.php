@@ -13,9 +13,14 @@ return new class extends Migration
     {
         Schema::create('product_prices', function (Blueprint $table) {
             $table->id();
+
             $table->foreignId('product_unit_id')
-                    ->constrained('product_units')
-                    ->restrictOnDelete();
+                ->constrained('product_units')
+                ->restrictOnDelete();
+
+            $table->foreignId('warehouse_id')
+                ->constrained('warehouses')
+                ->restrictOnDelete();
 
             $table->decimal('purchase_price', 15, 2)
                 ->nullable();
@@ -40,7 +45,12 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->unique('product_unit_id');
+            $table->unique([
+                'product_unit_id',
+                'warehouse_id'
+            ], 'product_prices_unit_warehouse_unique');
+
+            $table->index(['warehouse_id', 'is_active']);
         });
     }
 

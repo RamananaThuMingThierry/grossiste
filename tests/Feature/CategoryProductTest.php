@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Product;
 use App\Models\ProductPrice;
+use App\Models\ProductUnit;
 use App\Models\Role;
 use App\Models\Unit;
 use App\Models\User;
@@ -420,6 +421,190 @@ class CategoryProductTest extends TestCase
             ->assertJsonCount(2, 'entries')
             ->assertJsonPath('entries.0.changed_by', $user->name)
             ->assertJsonPath('entries.0.new_price', '16.50');
+    }
+
+    public function test_units_tab_lists_only_the_selected_products_non_deleted_units(): void
+    {
+        $user = $this->categoryEditor();
+        $category = $this->category('Jus', $this->category('Boissons'));
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $product = $this->productForUnits($user, $category, $bottle, 'JUS-01');
+        $otherProduct = $this->productForUnits($user, $category, $bottle, 'JUS-02');
+        $productUnit = $this->cartonForProduct($product, 'CARTON-01');
+        $this->cartonForProduct($product, 'CARTON-02', ['conversion_factor' => '24'])->delete();
+        $this->cartonForProduct($otherProduct, 'CARTON-03');
+
+        $this->actingAs($user)->getJson('/api/admin/categories/products/manage?'.http_build_query([
+            'product_encrypted_id' => $product->encrypted_id,
+            'tab' => 'units',
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'entries')
+            ->assertJsonPath('entries.0.code', $productUnit->code)
+            ->assertJsonPath('entries.0.conversion_factor', '12.000000')
+            ->assertJsonPath('entries.0.unit.name', 'Bouteille')
+            ->assertJsonPath('product_unit_options.0.symbol', 'bt');
+    }
+
+    public function test_units_tab_returns_one_active_image_per_unit_preferring_the_primary_image(): void
+    {
+        $user = $this->categoryEditor();
+        $category = $this->category('Jus', $this->category('Boissons'));
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $product = $this->productForUnits($user, $category, $bottle, 'JUS-01');
+        $carton = $this->cartonForProduct($product, 'CARTON-12');
+        $pack = $this->cartonForProduct($product, 'CARTON-24', ['conversion_factor' => '24']);
+        $pallet = $this->cartonForProduct($product, 'CARTON-48', ['conversion_factor' => '48']);
+
+        $product->images()->createMany([
+            ['product_unit_id' => $carton->id, 'path' => 'products/carton-autre.jpg', 'sort_order' => 1],
+            [
+                'product_unit_id' => $carton->id, 'path' => 'products/carton-principale.jpg',
+                'is_primary' => true, 'sort_order' => 3, 'alt_text' => 'Carton de 12 bouteilles',
+            ],
+            ['product_unit_id' => $pack->id, 'path' => 'products/pack-autre.jpg', 'sort_order' => 4],
+            ['product_unit_id' => $pack->id, 'path' => 'products/pack-premiere.jpg', 'sort_order' => 2],
+            ['product_unit_id' => $pack->id, 'path' => 'products/pack-suivante.jpg', 'sort_order' => 2],
+            ['product_unit_id' => $pallet->id, 'path' => 'products/palette-inactive.jpg', 'is_active' => false],
+            ['path' => 'products/couverture.jpg', 'is_primary' => true],
+        ]);
+
+        $this->actingAs($user)->getJson('/api/admin/categories/products/manage?'.http_build_query([
+            'product_encrypted_id' => $product->encrypted_id,
+            'tab' => 'units',
+        ]))
+            ->assertOk()
+            ->assertJsonCount(3, 'entries')
+            ->assertJsonPath('entries.0.image', [
+                'url' => Storage::disk('public')->url('products/carton-principale.jpg'),
+                'alt_text' => 'Carton de 12 bouteilles',
+            ])
+            ->assertJsonPath('entries.1.image.url', Storage::disk('public')->url('products/pack-premiere.jpg'))
+            ->assertJsonPath('entries.2.image', null);
+    }
+
+    public function test_adding_a_default_product_unit_creates_the_missing_base_and_logs_the_addition_once(): void
+    {
+        $user = $this->categoryEditor();
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $product = $this->productForUnits($user, $this->category('Jus', $this->category('Boissons')), $bottle, 'JUS-01');
+
+        $this->actingAs($user)->postJson('/api/admin/categories/products/units', [
+            'product_encrypted_id' => $product->encrypted_id,
+            'unit_encrypted_id' => $bottle->encrypted_id,
+            'code' => 'CARTON-01',
+            'name' => 'Carton de 12',
+            'conversion_factor' => '12',
+            'is_active' => true,
+            'is_default' => true,
+            'sort_order' => 5,
+        ])->assertCreated();
+
+        $this->assertFalse($product->baseProductUnit->is_default);
+        $this->assertSame('1.000000', $product->baseProductUnit->conversion_factor);
+        $carton = $product->productUnits()->where('code', 'CARTON-01')->firstOrFail();
+        $this->assertTrue($carton->is_default);
+        $this->assertProductUnitActivity('create', $carton, $user);
+    }
+
+    public function test_deactivating_the_default_product_unit_switches_the_default_back_to_the_base(): void
+    {
+        $user = $this->categoryEditor();
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $product = $this->productForUnits($user, $this->category('Jus', $this->category('Boissons')), $bottle, 'JUS-01');
+        $carton = $this->cartonForProduct($product, 'CARTON-01', ['is_default' => true]);
+
+        $this->actingAs($user)->putJson('/api/admin/categories/products/units', [
+            'product_encrypted_id' => $product->encrypted_id,
+            'product_unit_encrypted_id' => $carton->encrypted_id,
+            'unit_encrypted_id' => $bottle->encrypted_id,
+            'code' => 'CARTON-01',
+            'name' => 'Carton de 12',
+            'conversion_factor' => '12',
+            'is_active' => false,
+            'is_default' => false,
+            'sort_order' => 5,
+        ])->assertOk();
+
+        $this->assertTrue($product->baseProductUnit->is_default);
+        $this->assertDatabaseHas('product_units', ['id' => $carton->id, 'is_active' => false, 'is_default' => false]);
+        $this->assertProductUnitActivity('update', $carton, $user);
+    }
+
+    public function test_deleting_a_product_unit_soft_deletes_it_and_records_the_action_once(): void
+    {
+        $user = $this->categoryEditor();
+        $user->givePermissionTo(Permission::findOrCreate('categories.delete', 'web'));
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $product = $this->productForUnits($user, $this->category('Jus', $this->category('Boissons')), $bottle, 'JUS-01');
+        $carton = $this->cartonForProduct($product, 'CARTON-01', ['is_default' => true]);
+
+        $this->actingAs($user)->deleteJson('/api/admin/categories/products/units', [
+            'product_encrypted_id' => $product->encrypted_id,
+            'product_unit_encrypted_id' => $carton->encrypted_id,
+        ])->assertOk();
+
+        $this->assertSoftDeleted($carton);
+        $this->assertTrue($product->baseProductUnit->is_default);
+        $this->assertProductUnitActivity('delete', $carton, $user);
+    }
+
+    public function test_product_unit_deletion_is_scoped_to_the_product_and_protects_the_base(): void
+    {
+        $user = $this->categoryEditor();
+        $user->givePermissionTo(Permission::findOrCreate('categories.delete', 'web'));
+        $category = $this->category('Jus', $this->category('Boissons'));
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $product = $this->productForUnits($user, $category, $bottle, 'JUS-01');
+        $otherProduct = $this->productForUnits($user, $category, $bottle, 'JUS-02');
+        $base = $product->productUnits()->create(['unit_id' => $bottle->id, 'code' => 'BASE-JUS', 'name' => 'Bouteille', 'is_base' => true]);
+        $otherCarton = $this->cartonForProduct($otherProduct, 'CARTON-01');
+        $this->actingAs($user);
+
+        $this->deleteJson('/api/admin/categories/products/units', [
+            'product_encrypted_id' => $product->encrypted_id,
+            'product_unit_encrypted_id' => $otherCarton->encrypted_id,
+        ])->assertNotFound();
+        $this->deleteJson('/api/admin/categories/products/units', [
+            'product_encrypted_id' => $product->encrypted_id,
+            'product_unit_encrypted_id' => $base->encrypted_id,
+        ])->assertUnprocessable()->assertJsonValidationErrors('product_unit_encrypted_id');
+
+        $this->assertNotSoftDeleted($base);
+        $this->assertNotSoftDeleted($otherCarton);
+    }
+
+    private function productForUnits(User $user, Category $category, Unit $baseUnit, string $code): Product
+    {
+        return Product::query()->create([
+            'category_id' => $category->id,
+            'base_unit_id' => $baseUnit->id,
+            'code' => $code,
+            'name' => 'Jus de mangue',
+            'slug' => strtolower($code),
+            'created_by' => $user->id,
+        ]);
+    }
+
+    /** @param array{conversion_factor?: string, is_default?: bool} $attributes */
+    private function cartonForProduct(Product $product, string $code, array $attributes = []): ProductUnit
+    {
+        return $product->productUnits()->create($attributes + [
+            'unit_id' => $product->base_unit_id,
+            'code' => $code,
+            'name' => 'Carton',
+            'conversion_factor' => '12',
+        ]);
+    }
+
+    private function assertProductUnitActivity(string $action, ProductUnit $productUnit, User $user): void
+    {
+        $this->assertSame(1, DB::table('audit_logs')->where([
+            'action' => 'product_units.'.$action,
+            'entity_type' => ProductUnit::class,
+            'entity_id' => $productUnit->id,
+            'user_id' => $user->id,
+        ])->count());
     }
 
     private function categoryEditor(): User
