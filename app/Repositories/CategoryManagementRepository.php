@@ -58,6 +58,41 @@ class CategoryManagementRepository implements CategoryManagementInterface
             ->paginate($perPage);
     }
 
+    public function paginateCatalogueProducts(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return Product::query()
+            ->select('id', 'category_id', 'code', 'name', 'image', 'is_active', 'created_at')
+            ->with(['category:id,name,parent_id', 'category.parent:id,name', 'primaryImage:id,product_id,path,disk,alt_text'])
+            ->when(isset($filters['status']), fn (Builder $query): Builder => $query->where('is_active', $filters['status'] === 'active'))
+            ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('created_at', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('created_at', '<=', $filters['date_to']))
+            ->when(isset($filters['search']), function (Builder $query) use ($filters): void {
+                $pattern = '%'.$filters['search'].'%';
+
+                $query->where(fn (Builder $query): Builder => $query
+                    ->whereLike('code', $pattern)
+                    ->orWhereLike('name', $pattern)
+                    ->orWhereHas('category', fn (Builder $category): Builder => $category
+                        ->whereLike('name', $pattern)
+                        ->orWhereLike('code', $pattern)
+                        ->orWhereHas('parent', fn (Builder $parent): Builder => $parent->whereLike('name', $pattern)->orWhereLike('code', $pattern))));
+            })
+            ->orderBy('name')
+            ->orderBy('id')
+            ->paginate($perPage);
+    }
+
+    public function productCatalogueSummary(): array
+    {
+        $counts = Product::query()->toBase()
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN is_active THEN 1 ELSE 0 END) as active')
+            ->first();
+        $total = (int) $counts->total;
+        $active = (int) $counts->active;
+
+        return ['total' => $total, 'active' => $active, 'inactive' => $total - $active, 'categories' => Category::query()->count()];
+    }
+
     public function categoriesForParentSelect(): Collection
     {
         return Category::query()
@@ -168,7 +203,13 @@ class CategoryManagementRepository implements CategoryManagementInterface
         return Product::query()
             ->with([
                 'category:id,name', 'baseUnit:id,name', 'brand:id,code,name', 'baseProductUnit.price', 'primaryImage:id,product_id,path,disk',
+                'baseProductUnit.preferredBarcode' => fn (HasOne $barcode): HasOne => $barcode
+                    ->where('product_id', $id)
+                    ->select('id', 'product_unit_id', 'barcode', 'type'),
             ])
+            ->withSum(['stocks as available_stock' => fn (Builder $stocks): Builder => $stocks
+                ->whereHas('warehouse', fn (Builder $warehouse): Builder => $warehouse->withoutTrashed()->where('is_active', true))], 'quantity')
+            ->withCasts(['available_stock' => 'decimal:6'])
             ->findOrFail($id);
     }
 

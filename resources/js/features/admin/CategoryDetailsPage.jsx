@@ -156,7 +156,7 @@ function CategoryTreeNode({ category, canCreate, canUpdate, canDelete, productAc
     );
 }
 
-function DefaultProductsNode({ productsCount, products = [], productActions }) {
+function DefaultProductsNode({ productsCount, products = [], productActions, onAdd }) {
     return (
         <li role="treeitem" className="space-y-2">
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 p-3">
@@ -165,7 +165,7 @@ function DefaultProductsNode({ productsCount, products = [], productActions }) {
                 <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">{productsCount} produit(s)</span>
             </div>
             <div className="ml-5 border-l-2 border-emerald-200 py-2 pl-4">
-                <ProductGrid products={products} label="Produits directement rattachés à la catégorie" actions={productActions} />
+                <ProductGrid products={products} label="Produits directement rattachés à la catégorie" actions={productActions} onAdd={onAdd} />
             </div>
         </li>
     );
@@ -243,7 +243,7 @@ function ProductFormDialog({ category, product, units, brands, currency, priceWa
             <form onSubmit={saveProduct} className="space-y-4">
                 <div>
                     <h2 id="product-form-title" className="text-xl font-semibold text-slate-950">{editing ? "Modifier le produit" : "Ajouter un produit"}</h2>
-                    <p className="mt-1 text-sm text-slate-500">{editing ? product.name : `Sous-catégorie « ${category.name} »`}</p>
+                    <p className="mt-1 text-sm text-slate-500">{editing ? product.name : `Catégorie « ${category.name} »`}</p>
                 </div>
                 <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
                     <label className="block space-y-1.5 text-sm font-medium text-slate-700">
@@ -543,6 +543,10 @@ export function CategoryDetailsPage() {
         }
     }
 
+    function openCreateProduct(target) {
+        setProductTask({ type: "create", category: target });
+    }
+
     async function refreshAfterProductChange() {
         setError("");
 
@@ -609,7 +613,12 @@ export function CategoryDetailsPage() {
                     </div>
                     <div className="p-5">
                         <ul role="tree" aria-label={`Sous-catégories de ${category.name}`} className="space-y-2">
-                            <DefaultProductsNode productsCount={category.direct_products_count} products={category.direct_products ?? []} productActions={productActions} />
+                            <DefaultProductsNode
+                                productsCount={category.direct_products_count}
+                                products={category.direct_products ?? []}
+                                productActions={productActions}
+                                onAdd={canUpdate && category.is_active && !category.deleted_at ? () => openCreateProduct(category) : undefined}
+                            />
                             {children.map((child) => <CategoryTreeNode
                                 key={child.code}
                                 category={child}
@@ -617,7 +626,7 @@ export function CategoryDetailsPage() {
                                 canUpdate={canUpdate}
                                 canDelete={canDelete}
                                 productActions={productActions}
-                                onAddProduct={(target) => setProductTask({ type: "create", category: target })}
+                                onAddProduct={openCreateProduct}
                                 onAddSubcategory={openCreateSubcategoryModal}
                                 onEdit={openEditModal}
                                 onDelete={(target) => { setDeleteTarget(target); setDeleteError(""); }}

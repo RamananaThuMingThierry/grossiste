@@ -17,6 +17,7 @@ const catalogueItems = [
     { to: "/admin/units", label: "Unités" },
     { to: "/admin/packaging-types", label: "Types d’emballages" },
     { to: "/admin/emballages", label: "Emballages" },
+    { to: "/admin/products", label: "Produits" },
 ];
 
 const packagingManagementItems = [

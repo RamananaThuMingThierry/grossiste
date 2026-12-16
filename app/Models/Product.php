@@ -45,6 +45,11 @@ class Product extends Model
         return $this->hasMany(ProductUnit::class);
     }
 
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(Stock::class);
+    }
+
     public function images(): HasMany
     {
         return $this->hasMany(ProductImage::class);

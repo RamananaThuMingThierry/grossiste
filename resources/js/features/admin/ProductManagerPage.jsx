@@ -5,6 +5,7 @@ import { ProductBarcodeDialog } from "./ProductBarcodeDialog";
 import { ProductBarcodeValue } from "./ProductBarcodeValue";
 import { ProductImageDialog } from "./ProductImageDialog";
 import { ProductPackagingDialog } from "./ProductPackagingDialog";
+import { ProductPreviewImage } from "./ProductPreviewImage";
 import { ProductPriceDialog } from "./ProductPriceDialog";
 import { ProductPriceFilterDialog } from "./ProductPriceFilterDialog";
 import { ProductStockAdjustmentDialog } from "./ProductStockAdjustmentDialog";
@@ -60,22 +61,6 @@ function StockQuantityVariation({ quantity }) {
     const color = quantity < 0 ? "text-red-700" : quantity > 0 ? "text-emerald-700" : "text-slate-700";
 
     return <span className={`whitespace-nowrap font-semibold tabular-nums ${color}`}>{quantity > 0 && "+"}{formatQuantity(quantity)}</span>;
-}
-
-function ProductPreviewImage({ image, name }) {
-    const [failedUrl, setFailedUrl] = useState(null);
-
-    return (
-        <div className="flex size-12 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
-            {image?.url && image.url !== failedUrl ? (
-                <img src={image.url} alt={image.alt_text || (name ? `Image de ${name}` : "Image du produit")} loading="lazy" onError={() => setFailedUrl(image.url)} className="size-full object-contain" />
-            ) : (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-5 text-slate-400" role="img" aria-label="Aucune image">
-                    <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" /><path d="m3.5 7.7 8.5 4.4 8.5-4.4M12 12v9" />
-                </svg>
-            )}
-        </div>
-    );
 }
 
 const tabTables = {
@@ -225,8 +210,10 @@ const tabTables = {
     },
 };
 
-function ProductSummary({ product }) {
+function ProductSummary({ product, currency }) {
     const [failedImage, setFailedImage] = useState(null);
+    const priceCurrency = product.currency ?? currency;
+    const baseBarcode = product.base_barcode;
     const attributes = [
         ["Catégorie", product.category?.name],
         ["Marque", product.brand?.name],
@@ -265,6 +252,26 @@ function ProductSummary({ product }) {
                         <dd className="mt-1 break-words font-medium text-slate-900">{value}</dd>
                     </div>
                 ))}
+            </dl>
+            <dl className="mt-4 grid grid-cols-3 gap-4 border-t border-slate-100 pt-4 text-sm xl:grid-cols-5">
+                <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500">Stock disponible</dt>
+                    <dd className="mt-1 break-words font-semibold tabular-nums text-slate-950">{formatQuantity(product.available_stock)}</dd>
+                </div>
+                <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500">Prix d’achat</dt>
+                    <dd className="mt-1 break-words font-semibold tabular-nums text-slate-950">{formatMoney(product.purchase_price, priceCurrency)}</dd>
+                </div>
+                <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500">Prix de référence</dt>
+                    <dd className="mt-1 break-words font-semibold tabular-nums text-slate-950">{formatMoney(product.reference_price, priceCurrency)}</dd>
+                </div>
+                <div className="col-span-3 min-w-0 xl:col-span-2">
+                    <dt className="text-xs font-medium text-slate-500">Code-barres de l’unité de base</dt>
+                    <dd className="mt-1 text-slate-950">
+                        {baseBarcode ? <ProductBarcodeValue key={baseBarcode.barcode} barcode={baseBarcode.barcode} type={baseBarcode.type} /> : "—"}
+                    </dd>
+                </div>
             </dl>
         </article>
     );
@@ -1024,7 +1031,7 @@ export function ProductManagerPage() {
                     </li>
                 </ol>
             </nav>
-            {details && <ProductSummary key={productId} product={details.product} />}
+            {details && <ProductSummary key={productId} product={details.product} currency={details.currency} />}
             {!details && !error && <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Chargement du produit…</p>}
             {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
             {error && (!details || isPriceHistory) && Object.keys(entryFilters).length > 0 && (

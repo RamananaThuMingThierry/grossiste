@@ -10,8 +10,10 @@ use App\Models\Product;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Role;
+use App\Models\Stock;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -243,10 +245,41 @@ class CategoryProductTest extends TestCase
         $this->assertDatabaseCount('products', 0);
     }
 
-    public function test_returns_422_for_a_root_category(): void
+    public function test_creates_a_product_directly_in_the_active_root_category_and_logs_it_once(): void
     {
         $user = $this->categoryEditor();
         $root = $this->category('Boissons');
+        $this->category('Jus', $root);
+        $unit = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+
+        $this->actingAs($user)->postJson('/api/admin/categories/products', [
+            'category_encrypted_id' => $root->encrypted_id,
+            'base_unit_encrypted_id' => $unit->encrypted_id,
+            'code' => 'JUS-01',
+            'name' => 'Jus de mangue',
+        ])->assertCreated();
+
+        $product = Product::query()->where('code', 'JUS-01')->sole();
+        $this->assertSame($root->id, $product->category_id);
+        $this->assertSame(1, DB::table('audit_logs')->where([
+            'action' => 'products.create',
+            'entity_type' => Product::class,
+            'entity_id' => $product->id,
+            'user_id' => $user->id,
+        ])->count());
+
+        $this->getJson('/api/admin/categories/details?'.http_build_query(['encrypted_id' => $root->encrypted_id]))
+            ->assertOk()
+            ->assertJsonPath('category.direct_products_count', 1)
+            ->assertJsonPath('category.direct_products.0.code', 'JUS-01')
+            ->assertJsonCount(0, 'children.0.products');
+    }
+
+    public function test_returns_422_for_an_inactive_root_category(): void
+    {
+        $user = $this->categoryEditor();
+        $root = $this->category('Boissons');
+        $root->update(['is_active' => false]);
         $unit = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
 
         $this->actingAs($user)->postJson('/api/admin/categories/products', [
@@ -422,6 +455,50 @@ class CategoryProductTest extends TestCase
             ->assertJsonCount(2, 'entries')
             ->assertJsonPath('entries.0.changed_by', $user->name)
             ->assertJsonPath('entries.0.new_price', '16.50');
+    }
+
+    public function test_product_summary_shows_the_base_tariff_and_barcode_with_stock_across_active_warehouses(): void
+    {
+        $user = $this->categoryEditor();
+        $category = $this->category('Jus');
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $product = $this->productForUnits($user, $category, $bottle, 'JUS-01');
+        $otherProduct = $this->productForUnits($user, $category, $bottle, 'JUS-02');
+        $baseUnit = $product->productUnits()->create(['unit_id' => $bottle->id, 'code' => 'BASE-JUS', 'name' => 'Bouteille', 'is_base' => true]);
+        $carton = $this->cartonForProduct($product, 'CARTON-JUS');
+
+        $main = Warehouse::query()->create(['code' => 'MAIN', 'name' => 'Principal', 'is_main' => true]);
+        $secondary = Warehouse::query()->create(['code' => 'SECOND', 'name' => 'Secondaire']);
+        $inactive = Warehouse::query()->create(['code' => 'INACTIVE', 'name' => 'Inactif', 'is_active' => false]);
+        $archived = Warehouse::query()->create(['code' => 'ARCHIVED', 'name' => 'Archivé']);
+        $archived->delete();
+        foreach ([[$main, '24.500001'], [$secondary, '8.125000'], [$inactive, '100'], [$archived, '400']] as [$warehouse, $quantity]) {
+            Stock::query()->create(['product_id' => $product->id, 'warehouse_id' => $warehouse->id, 'quantity' => $quantity, 'damaged_quantity' => '4']);
+        }
+        Stock::query()->create(['product_id' => $otherProduct->id, 'warehouse_id' => $main->id, 'quantity' => '500']);
+
+        $baseUnit->prices()->create(['warehouse_id' => $secondary->id, 'purchase_price' => '10', 'reference_price' => '13', 'created_by' => $user->id]);
+        $baseUnit->prices()->create(['warehouse_id' => $main->id, 'purchase_price' => '12.40', 'reference_price' => '16.50', 'currency' => 'EUR', 'created_by' => $user->id]);
+        $carton->prices()->create(['warehouse_id' => $main->id, 'purchase_price' => '90', 'reference_price' => '100', 'created_by' => $user->id]);
+
+        $product->barcodes()->create(['barcode' => 'GEN-001', 'is_primary' => true]);
+        $product->barcodes()->create(['barcode' => 'CTN-001', 'product_unit_id' => $carton->id, 'is_primary' => true]);
+        $product->barcodes()->create(['barcode' => '00001', 'type' => 'Interne', 'product_unit_id' => $baseUnit->id]);
+        $primary = $product->barcodes()->create(['barcode' => '0012345', 'type' => 'Code 128', 'product_unit_id' => $baseUnit->id, 'is_primary' => true]);
+
+        $url = '/api/admin/categories/products/manage?'.http_build_query(['product_encrypted_id' => $product->encrypted_id]);
+        $this->actingAs($user)->getJson($url)->assertOk()
+            ->assertJsonPath('product.available_stock', '32.625001')
+            ->assertJsonPath('product.purchase_price', '12.40')
+            ->assertJsonPath('product.reference_price', '16.50')
+            ->assertJsonPath('product.currency', 'EUR')
+            ->assertJsonPath('product.base_barcode', ['barcode' => '0012345', 'type' => 'Code 128']);
+
+        $primary->update(['is_active' => false]);
+        $product->update(['track_stock' => false]);
+        $this->getJson($url.'&tab=units')->assertOk()
+            ->assertJsonPath('product.available_stock', '32.625001')
+            ->assertJsonPath('product.base_barcode.barcode', '00001');
     }
 
     public function test_units_tab_lists_only_the_selected_products_non_deleted_units(): void

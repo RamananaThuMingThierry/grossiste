@@ -62,6 +62,15 @@ class ProductUnit extends Model
             ->orderBy('id');
     }
 
+    public function preferredBarcode(): HasOne
+    {
+        return $this->hasOne(ProductBarcode::class)
+            ->where('is_active', true)
+            ->orderByDesc('is_primary')
+            ->orderBy('id')
+            ->limit(1);
+    }
+
     public function prices(): HasMany
     {
         return $this->hasMany(ProductPrice::class);

@@ -28,6 +28,12 @@ interface CategoryManagementInterface
     /** @param array<string, mixed> $filters */
     public function paginateCategories(array $filters, int $perPage): LengthAwarePaginator;
 
+    /** @param array{search?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string} $filters */
+    public function paginateCatalogueProducts(array $filters, int $perPage): LengthAwarePaginator;
+
+    /** @return array{total: int, active: int, inactive: int, categories: int} */
+    public function productCatalogueSummary(): array;
+
     public function categoriesForParentSelect(): Collection;
 
     public function categoryById(int $id, bool $withTrashed = false): ?Category;

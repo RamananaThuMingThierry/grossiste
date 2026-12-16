@@ -12,6 +12,7 @@ use App\Http\Requests\CategoryManagement\DeleteProductImageRequest;
 use App\Http\Requests\CategoryManagement\DeleteProductPackagingRequest;
 use App\Http\Requests\CategoryManagement\DeleteProductUnitRequest;
 use App\Http\Requests\CategoryManagement\ManageCategoryProductRequest;
+use App\Http\Requests\CategoryManagement\ProductCatalogueIndexRequest;
 use App\Http\Requests\CategoryManagement\RestoreCategoryRequest;
 use App\Http\Requests\CategoryManagement\SaveCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\SaveProductBarcodeRequest;
@@ -89,6 +90,30 @@ class CategoryManagementController extends Controller
         ], 201);
     }
 
+    public function products(ProductCatalogueIndexRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $products = $service->catalogueProducts($request->safe()->only(['search', 'status', 'date_from', 'date_to']), (int) ($request->validated('per_page') ?? 10));
+
+        return response()->json([
+            'data' => array_map(fn (Product $product): array => [
+                ...$product->only(['encrypted_id', 'code', 'name', 'is_active']),
+                'created_at' => $product->created_at?->toDateString(),
+                'category' => $product->category ? [
+                    ...$product->category->only(['encrypted_id', 'name']),
+                    'parent_name' => $product->category->parent?->name,
+                ] : null,
+                'image' => $this->previewImagePayload($product->primaryImage, $product->image ? Storage::disk('public')->url($product->image) : null),
+            ], $products->items()),
+            'meta' => [
+                'current_page' => $products->currentPage(),
+                'last_page' => $products->lastPage(),
+                'total' => $products->total(),
+            ],
+            'summary' => $service->productCatalogueSummary(),
+            'abilities' => ['update' => $request->user()->can('categories.update')],
+        ]);
+    }
+
     public function storeProduct(SaveCategoryProductRequest $request, CategoryManagementService $service): JsonResponse
     {
         $service->saveProduct($request->validated(), $request->user()->id);
@@ -117,6 +142,8 @@ class CategoryManagementController extends Controller
             'product' => [
                 ...$productPayload,
                 'category' => $product->category?->only(['encrypted_id', 'name']),
+                'available_stock' => $product->available_stock ?? ($product->track_stock ? '0.000000' : null),
+                'base_barcode' => $product->baseProductUnit?->preferredBarcode?->only(['barcode', 'type']),
             ],
             'currency' => $service->productCurrency(),
             'entries' => $entries === null ? [] : array_map($entryPayload, $entries->items()),

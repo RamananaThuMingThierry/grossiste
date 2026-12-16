@@ -39,6 +39,18 @@ class CategoryManagementService
         return $this->categoryRepository->paginateCategories($filters, $perPage);
     }
 
+    /** @param array{search?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string} $filters */
+    public function catalogueProducts(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->categoryRepository->paginateCatalogueProducts($filters, $perPage);
+    }
+
+    /** @return array{total: int, active: int, inactive: int, categories: int} */
+    public function productCatalogueSummary(): array
+    {
+        return $this->categoryRepository->productCatalogueSummary();
+    }
+
     public function parentOptions(): array
     {
         return $this->categoryRepository->categoriesForParentSelect()
@@ -751,9 +763,9 @@ class CategoryManagementService
     {
         $categoryId = $this->decryptId($data['category_encrypted_id'], 'category_encrypted_id');
         $category = $this->categoryRepository->categoryById($categoryId);
-        if ($category === null || $category->parent_id === null || ! $category->is_active) {
+        if ($category === null || ! $category->is_active) {
             throw ValidationException::withMessages([
-                'category_encrypted_id' => 'La sous-catégorie sélectionnée est indisponible.',
+                'category_encrypted_id' => 'La catégorie sélectionnée est indisponible.',
             ]);
         }
 

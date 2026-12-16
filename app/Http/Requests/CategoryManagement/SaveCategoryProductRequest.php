@@ -49,7 +49,7 @@ class SaveCategoryProductRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'category_encrypted_id' => 'sous-catégorie',
+            'category_encrypted_id' => 'catégorie',
             'base_unit_encrypted_id' => 'unité de base',
             'brand_encrypted_id' => 'marque',
             'name' => 'nom',
