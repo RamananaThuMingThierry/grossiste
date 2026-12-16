@@ -76,7 +76,14 @@ Route::middleware('auth:sanctum')->prefix('admin/categories')->group(function ()
     Route::post('/products', [CategoryManagementController::class, 'storeProduct']);
     Route::get('/products/manage', [CategoryManagementController::class, 'manageProduct']);
     Route::put('/products', [CategoryManagementController::class, 'updateProduct']);
+    Route::post('/products/prices', [CategoryManagementController::class, 'updateProductPrices']);
     Route::put('/products/prices', [CategoryManagementController::class, 'updateProductPrices']);
+    Route::post('/products/stocks', [CategoryManagementController::class, 'saveProductStock']);
+    Route::put('/products/stocks', [CategoryManagementController::class, 'saveProductStock']);
+    Route::post('/products/inventories', [CategoryManagementController::class, 'storeProductStockInventory']);
+    Route::put('/products/inventories', [CategoryManagementController::class, 'updateProductStockInventory']);
+    Route::post('/products/adjustments', [CategoryManagementController::class, 'saveProductStockAdjustment']);
+    Route::put('/products/adjustments', [CategoryManagementController::class, 'saveProductStockAdjustment']);
     Route::post('/products/units', [CategoryManagementController::class, 'saveProductUnit']);
     Route::put('/products/units', [CategoryManagementController::class, 'saveProductUnit']);
     Route::delete('/products/units', [CategoryManagementController::class, 'destroyProductUnit']);

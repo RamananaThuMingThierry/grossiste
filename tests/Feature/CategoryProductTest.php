@@ -265,6 +265,7 @@ class CategoryProductTest extends TestCase
         $root = $this->category('Boissons');
         $child = $this->category('Jus', $root);
         $unit = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        DB::table('warehouses')->insert(['code' => 'DEPOT', 'name' => 'Dépôt principal', 'is_main' => true]);
         CompanySetting::query()->create(['name' => 'Grossiste', 'currency' => 'EUR']);
 
         $this->actingAs($user)->postJson('/api/admin/categories/products', [
@@ -370,6 +371,7 @@ class CategoryProductTest extends TestCase
         $user = $this->categoryEditor();
         $category = $this->category('Jus', $this->category('Boissons'));
         $unit = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $warehouseId = DB::table('warehouses')->insertGetId(['code' => 'DEPOT', 'name' => 'Dépôt principal', 'is_main' => true]);
         $productFields = [
             'category_encrypted_id' => $category->encrypted_id,
             'base_unit_encrypted_id' => $unit->encrypted_id,
@@ -381,7 +383,6 @@ class CategoryProductTest extends TestCase
         $this->postJson('/api/admin/categories/products', [...$productFields, 'code' => 'JUS-02'])->assertCreated();
         $product = Product::query()->where('code', 'JUS-01')->firstOrFail();
         $otherProduct = Product::query()->where('code', 'JUS-02')->firstOrFail();
-        $warehouseId = DB::table('warehouses')->insertGetId(['code' => 'DEPOT', 'name' => 'Dépôt principal']);
         foreach ([$product->id => 'MVT-01', $otherProduct->id => 'MVT-02'] as $productId => $reference) {
             $stockId = DB::table('stocks')->insertGetId([
                 'product_id' => $productId,

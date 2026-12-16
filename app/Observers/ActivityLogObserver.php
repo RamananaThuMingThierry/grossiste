@@ -15,6 +15,12 @@ use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
+use App\Models\Stock;
+use App\Models\StockAdjustment;
+use App\Models\StockAdjustmentItem;
+use App\Models\StockInventory;
+use App\Models\StockInventoryItem;
+use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -79,6 +85,12 @@ class ActivityLogObserver
             ProductPackaging::class => 'product_packagings',
             ProductPrice::class => 'product_prices',
             ProductUnit::class => 'product_units',
+            Stock::class => 'stocks',
+            StockAdjustment::class => 'stock_adjustments',
+            StockAdjustmentItem::class => 'stock_adjustment_items',
+            StockInventory::class => 'stock_inventories',
+            StockInventoryItem::class => 'stock_inventory_items',
+            StockMovement::class => 'stock_movements',
             WarehouseUser::class => 'warehouses',
             RoleHasPermission::class => 'roles',
             default => null,

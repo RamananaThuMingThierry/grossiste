@@ -30,4 +30,9 @@ class ProductPriceHistory extends Model
     {
         return $this->belongsTo(User::class, 'changed_by')->withTrashed();
     }
+
+    public function price(): BelongsTo
+    {
+        return $this->belongsTo(ProductPrice::class, 'product_price_id');
+    }
 }

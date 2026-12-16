@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -51,6 +53,17 @@ class ProductUnit extends Model
 
     public function price(): HasOne
     {
-        return $this->hasOne(ProductPrice::class);
+        return $this->hasOne(ProductPrice::class)
+            ->where('is_active', true)
+            ->where(fn (Builder $query): Builder => $query
+                ->whereNull('warehouse_id')
+                ->orWhereHas('warehouse', fn (Builder $warehouse): Builder => $warehouse->withoutTrashed()->where('is_active', true)))
+            ->orderByDesc(Warehouse::query()->select('is_main')->whereColumn('warehouses.id', 'product_prices.warehouse_id'))
+            ->orderBy('id');
+    }
+
+    public function prices(): HasMany
+    {
+        return $this->hasMany(ProductPrice::class);
     }
 }

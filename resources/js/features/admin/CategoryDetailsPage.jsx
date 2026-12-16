@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ProductPriceFields } from "./ProductPriceFields";
+import { ProductPriceFields, ProductPriceWarehouseField } from "./ProductPriceFields";
 
 function requestErrorMessage(error, fallback = "Impossible de charger la catégorie.") {
     const validationErrors = error.response?.data?.errors;
@@ -171,7 +171,7 @@ function DefaultProductsNode({ productsCount, products = [], productActions }) {
     );
 }
 
-function ProductFormDialog({ category, product, units, brands, currency, onClose, onSaved }) {
+function ProductFormDialog({ category, product, units, brands, currency, priceWarehouses, onClose, onSaved }) {
     const dialogRef = useRef(null);
     const [image, setImage] = useState(null);
     const [imagePreview, setImagePreview] = useState("");
@@ -302,7 +302,13 @@ function ProductFormDialog({ category, product, units, brands, currency, onClose
                         <input type="checkbox" name="is_active" defaultChecked={product?.is_active ?? true} className="rounded border-slate-300 text-emerald-800 focus:ring-emerald-700" />
                         Produit actif
                     </label>
-                    {!editing && <div className="sm:col-span-2"><ProductPriceFields currency={currency} /></div>}
+                    {!editing && priceWarehouses.length > 0 && (
+                        <div className="space-y-4 sm:col-span-2">
+                            <ProductPriceWarehouseField warehouses={priceWarehouses} />
+                            <ProductPriceFields currency={currency} />
+                        </div>
+                    )}
+                    {!editing && priceWarehouses.length === 0 && <p className="text-sm text-slate-600 sm:col-span-2">Un entrepôt actif est nécessaire pour renseigner les prix.</p>}
                 </fieldset>
                 {!editing && units.length === 0 && <p className="text-sm text-slate-600">Aucune unité active. Activez ou créez une unité pour ajouter un produit.</p>}
                 {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -384,6 +390,7 @@ export function CategoryDetailsPage() {
         product_unit_options: productUnits = [],
         product_brand_options: productBrands = [],
         product_currency: productCurrency = "MGA",
+        price_warehouse_options: priceWarehouses = [],
         abilities = {},
     } = details ?? {};
     const { create: canCreate, update: canUpdate, delete: canDelete } = abilities;
@@ -626,6 +633,7 @@ export function CategoryDetailsPage() {
                 units={productUnits}
                 brands={productBrands}
                 currency={productCurrency}
+                priceWarehouses={priceWarehouses}
                 onClose={() => setProductTask(null)}
                 onSaved={refreshAfterProductChange}
             />}

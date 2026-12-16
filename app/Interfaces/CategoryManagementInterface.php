@@ -11,7 +11,13 @@ use App\Models\ProductImage;
 use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
+use App\Models\Stock;
+use App\Models\StockAdjustmentItem;
+use App\Models\StockInventoryItem;
 use App\Models\Unit;
+use App\Models\User;
+use App\Models\Warehouse;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -114,21 +120,82 @@ interface CategoryManagementInterface
 
     public function productStocks(int $productId, int $page): Paginator;
 
-    public function productMovements(int $productId, int $page): Paginator;
+    /** @return Collection<int, Warehouse> */
+    public function productStockWarehouseOptions(Product $product): Collection;
 
-    public function productPriceHistory(ProductPrice $price, int $page): Paginator;
+    public function productStockById(Product $product, int $stockId): Stock;
+
+    public function productStockForWarehouse(Product $product, int $warehouseId): Stock;
+
+    public function stockWarehouseIsActive(int $warehouseId): bool;
+
+    /** @param array{type: string, quantity_delta: string, quantity_before: string, quantity_after: string, reason: string, notes: ?string, document_reference?: string, unit_cost?: string, created_by: int, occurred_at: CarbonInterface}|null $movement */
+    public function saveProductStock(Stock $stock, ?array $movement): void;
+
+    public function productStockInventories(Product $product, int $page): Paginator;
+
+    public function productStockInventoryItem(Product $product, int $inventoryId): StockInventoryItem;
+
+    /**
+     * @param  array<string, mixed>  $inventoryAttributes
+     * @param  array<string, mixed>  $itemAttributes
+     */
+    public function createProductStockInventory(array $inventoryAttributes, array $itemAttributes): StockInventoryItem;
+
+    public function saveProductStockInventory(StockInventoryItem $item): void;
+
+    public function productStockAdjustments(Product $product, int $page): Paginator;
+
+    /** @return Collection<int, Warehouse> */
+    public function productAdjustmentWarehouses(Product $product): Collection;
+
+    public function productStockAdjustmentItem(Product $product, int $adjustmentId): StockAdjustmentItem;
+
+    /**
+     * @param  array<string, mixed>  $adjustmentAttributes
+     * @param  array<string, mixed>  $itemAttributes
+     */
+    public function createProductStockAdjustment(array $adjustmentAttributes, array $itemAttributes): StockAdjustmentItem;
+
+    public function saveProductStockAdjustment(StockAdjustmentItem $item): void;
+
+    public function productMovements(int $productId, int $page, ?int $stockId = null, ?int $perPage = null, ?string $search = null): Paginator;
+
+    /** @param array{warehouse_code?: string|null, status?: string|null, date_from?: string|null, date_to?: string|null} $filters */
+    public function productPrices(Product $product, int $page, array $filters = []): Paginator;
+
+    /** @param array{date_from?: string|null, date_to?: string|null, search?: string|null, unit_code?: string|null, user_id?: int|null} $filters */
+    public function productPriceHistory(Product $product, int $page, int $perPage, array $filters): LengthAwarePaginator;
+
+    /** @return Collection<int, ProductUnit> */
+    public function productPriceHistoryFilterUnits(Product $product): Collection;
+
+    /** @return Collection<int, User> */
+    public function productPriceHistoryFilterUsers(Product $product): Collection;
+
+    /** @return Collection<int, Warehouse> */
+    public function activeProductWarehouses(): Collection;
+
+    /** @return Collection<int, Warehouse> */
+    public function productPriceFilterWarehouseOptions(Product $product): Collection;
+
+    public function availablePriceWarehouse(?int $warehouseId): ?Warehouse;
+
+    public function productPriceById(Product $product, int $id): ProductPrice;
+
+    public function productPriceForWarehouse(ProductUnit $unit, int $warehouseId): ProductPrice;
 
     /**
      * @param  array<string, mixed>  $attributes
      * @param  array{purchase_price: string|int|float|null, reference_price: string|int|float|null}  $prices
      */
-    public function createProduct(array $attributes, array $prices): void;
+    public function createProduct(array $attributes, array $prices, ?int $warehouseId): void;
 
     /** @param array<string, mixed> $attributes */
     public function updateProduct(int $id, array $attributes): ?string;
 
     /** @param array{purchase_price: string|int|float|null, reference_price: string|int|float|null} $prices */
-    public function updateProductPrices(int $id, array $prices, int $actorId, ?string $reason): void;
+    public function saveProductPrice(ProductPrice $price, array $prices, int $actorId, ?string $reason = null, ?bool $isActive = null): void;
 
     public function deleteProduct(int $id): void;
 

@@ -33,6 +33,12 @@ use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
+use App\Models\Stock;
+use App\Models\StockAdjustment;
+use App\Models\StockAdjustmentItem;
+use App\Models\StockInventory;
+use App\Models\StockInventoryItem;
+use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -108,5 +114,11 @@ class AppServiceProvider extends ServiceProvider
         ProductPackaging::observe(ActivityLogObserver::class);
         ProductPrice::observe(ActivityLogObserver::class);
         ProductUnit::observe(ActivityLogObserver::class);
+        Stock::observe(ActivityLogObserver::class);
+        StockAdjustment::observe(ActivityLogObserver::class);
+        StockAdjustmentItem::observe(ActivityLogObserver::class);
+        StockInventory::observe(ActivityLogObserver::class);
+        StockInventoryItem::observe(ActivityLogObserver::class);
+        StockMovement::observe(ActivityLogObserver::class);
     }
 }

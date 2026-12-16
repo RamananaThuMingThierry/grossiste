@@ -13,10 +13,17 @@ use App\Models\ProductBarcode;
 use App\Models\ProductImage;
 use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
+use App\Models\ProductPriceHistory;
 use App\Models\ProductUnit;
 use App\Models\Stock;
+use App\Models\StockAdjustment;
+use App\Models\StockAdjustmentItem;
+use App\Models\StockInventory;
+use App\Models\StockInventoryItem;
 use App\Models\StockMovement;
 use App\Models\Unit;
+use App\Models\User;
+use App\Models\Warehouse;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -194,7 +201,7 @@ class CategoryManagementRepository implements CategoryManagementInterface
 
     public function productAssignmentUnitOptions(Product $product): Collection
     {
-        return $product->productUnits()->orderBy('name')->orderBy('id')->get(['id', 'code', 'name']);
+        return $product->productUnits()->orderBy('name')->orderBy('id')->get(['id', 'code', 'name', 'is_base', 'is_active']);
     }
 
     public function productBarcodes(Product $product, int $page, bool $archived): Paginator
@@ -387,35 +394,269 @@ class CategoryManagementRepository implements CategoryManagementInterface
     {
         return Stock::query()
             ->where('product_id', $productId)
-            ->with('warehouse:id,code,name')
+            ->with('warehouse:id,code,name,is_active,deleted_at')
             ->orderBy('id')
             ->simplePaginate(15, ['*'], 'page', $page);
     }
 
-    public function productMovements(int $productId, int $page): Paginator
+    public function productStockWarehouseOptions(Product $product): Collection
     {
-        return StockMovement::query()
+        return Warehouse::query()->where('is_active', true)
+            ->whereNotIn('id', Stock::query()->where('product_id', $product->id)->select('warehouse_id'))
+            ->orderByDesc('is_main')->orderBy('name')->orderBy('id')
+            ->get(['id', 'code', 'name']);
+    }
+
+    public function productStockById(Product $product, int $stockId): Stock
+    {
+        return Stock::query()->where('product_id', $product->id)->lockForUpdate()->findOrFail($stockId);
+    }
+
+    public function productStockForWarehouse(Product $product, int $warehouseId): Stock
+    {
+        return Stock::query()->lockForUpdate()->firstOrNew(['product_id' => $product->id, 'warehouse_id' => $warehouseId]);
+    }
+
+    public function stockWarehouseIsActive(int $warehouseId): bool
+    {
+        return Warehouse::query()->where('is_active', true)->sharedLock()->find($warehouseId, ['id']) !== null;
+    }
+
+    public function saveProductStock(Stock $stock, ?array $movement): void
+    {
+        $stock->save();
+
+        if ($movement !== null) {
+            $stock->movements()->create(['reference' => 'STK-'.Str::ulid(), ...$movement]);
+        }
+    }
+
+    public function productStockInventories(Product $product, int $page): Paginator
+    {
+        return StockInventoryItem::query()->where('product_id', $product->id)
+            ->with(['inventory' => fn (BelongsTo $inventory): BelongsTo => $inventory
+                ->withCount('items')->with('warehouse:id,code,name,is_active,deleted_at')])
+            ->latest('id')
+            ->simplePaginate(15, ['*'], 'page', $page);
+    }
+
+    public function productStockInventoryItem(Product $product, int $inventoryId): StockInventoryItem
+    {
+        $inventory = StockInventory::query()
+            ->whereHas('items', fn (Builder $items): Builder => $items->where('product_id', $product->id))
+            ->withCount('items')
+            ->with('warehouse:id,code,name,is_active,deleted_at')
+            ->lockForUpdate()
+            ->findOrFail($inventoryId);
+
+        return $inventory->items()->where('product_id', $product->id)->lockForUpdate()->firstOrFail()
+            ->setRelation('inventory', $inventory);
+    }
+
+    public function createProductStockInventory(array $inventoryAttributes, array $itemAttributes): StockInventoryItem
+    {
+        $inventory = StockInventory::query()->create($inventoryAttributes);
+        $item = $inventory->items()->create($itemAttributes);
+
+        return $item->setRelation('inventory', $inventory->loadCount('items')->load('warehouse:id,code,name,is_active,deleted_at'));
+    }
+
+    public function saveProductStockInventory(StockInventoryItem $item): void
+    {
+        $item->inventory->save();
+        $item->save();
+    }
+
+    public function productStockAdjustments(Product $product, int $page): Paginator
+    {
+        return StockAdjustmentItem::query()->where('product_id', $product->id)
+            ->with(['adjustment' => fn (BelongsTo $adjustment): BelongsTo => $adjustment->withCount('items')
+                ->with(['warehouse:id,code,name,is_active,deleted_at', 'inventory:id,reference'])])
+            ->latest('id')
+            ->simplePaginate(15, ['*'], 'page', $page);
+    }
+
+    public function productAdjustmentWarehouses(Product $product): Collection
+    {
+        return Warehouse::query()->where('is_active', true)
+            ->select(['id', 'code', 'name'])
+            ->addSelect(['available_quantity' => Stock::query()->select('quantity')
+                ->whereColumn('warehouse_id', 'warehouses.id')->where('product_id', $product->id)])
+            ->withCasts(['available_quantity' => 'decimal:6'])
+            ->orderByDesc('is_main')->orderBy('name')->orderBy('id')
+            ->get();
+    }
+
+    public function productStockAdjustmentItem(Product $product, int $adjustmentId): StockAdjustmentItem
+    {
+        $adjustment = StockAdjustment::query()
+            ->whereHas('items', fn (Builder $items): Builder => $items->where('product_id', $product->id))
+            ->withCount('items')
+            ->with(['warehouse:id,code,name,is_active,deleted_at', 'inventory:id,reference'])
+            ->lockForUpdate()
+            ->findOrFail($adjustmentId);
+
+        return $adjustment->items()->where('product_id', $product->id)->lockForUpdate()->firstOrFail()
+            ->setRelation('adjustment', $adjustment);
+    }
+
+    public function createProductStockAdjustment(array $adjustmentAttributes, array $itemAttributes): StockAdjustmentItem
+    {
+        $adjustment = StockAdjustment::query()->create($adjustmentAttributes);
+        $item = $adjustment->items()->create($itemAttributes);
+
+        return $item->setRelation('adjustment', $adjustment->loadCount('items')->load(['warehouse:id,code,name,is_active,deleted_at', 'inventory:id,reference']));
+    }
+
+    public function saveProductStockAdjustment(StockAdjustmentItem $item): void
+    {
+        $item->adjustment->save();
+        $item->save();
+    }
+
+    public function productMovements(int $productId, int $page, ?int $stockId = null, ?int $perPage = null, ?string $search = null): Paginator
+    {
+        $query = StockMovement::query()
             ->whereHas('stock', fn (Builder $query) => $query->where('product_id', $productId))
+            ->when($stockId !== null, fn (Builder $query): Builder => $query->where('stock_id', $stockId))
+            ->when($search !== null, function (Builder $query) use ($search): void {
+                $pattern = "%{$search}%";
+
+                $query->where(fn (Builder $query): Builder => $query->whereLike('reference', $pattern)
+                    ->orWhereLike('reason', $pattern)
+                    ->orWhereLike('notes', $pattern));
+            })
             ->with('stock.warehouse:id,code,name')
             ->latest('occurred_at')
-            ->latest('id')
+            ->latest('id');
+
+        return $perPage === null
+            ? $query->simplePaginate(15, ['*'], 'page', $page)
+            : $query->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function productPrices(Product $product, int $page, array $filters = []): Paginator
+    {
+        $warehouseCode = $filters['warehouse_code'] ?? null;
+
+        return $this->productPricesQuery($product)
+            ->with(['productUnit:id,code,name', 'warehouse:id,code,name,is_active,deleted_at'])
+            ->when($warehouseCode !== null, fn (Builder $query) => $query->whereHas(
+                'warehouse',
+                fn (Builder $warehouse) => $warehouse->where('code', $warehouseCode),
+            ))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('is_active', $status === 'active'))
+            ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('effective_at', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('effective_at', '<=', $date))
+            ->orderBy('product_unit_id')
+            ->orderBy('warehouse_id')
+            ->orderBy('id')
             ->simplePaginate(15, ['*'], 'page', $page);
     }
 
-    public function productPriceHistory(ProductPrice $price, int $page): Paginator
+    public function productPriceHistory(Product $product, int $page, int $perPage, array $filters): LengthAwarePaginator
     {
-        return $price->history()
-            ->with('changedBy:id,name')
+        return $this->productPriceHistoryQuery($product)
+            ->with([
+                'changedBy:id,name',
+                'price:id,product_unit_id,warehouse_id',
+                'price.productUnit:id,code,name',
+                'price.warehouse:id,code,name',
+            ])
+            ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('effective_at', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('effective_at', '<=', $filters['date_to']))
+            ->when(isset($filters['unit_code']), fn (Builder $query): Builder => $query->whereRelation('price.productUnit', 'code', $filters['unit_code']))
+            ->when(isset($filters['user_id']), fn (Builder $query): Builder => $query->where('changed_by', $filters['user_id']))
+            ->when(isset($filters['search']), function (Builder $query) use ($filters): void {
+                $pattern = '%'.$filters['search'].'%';
+
+                $query->where(fn (Builder $query): Builder => $query->whereLike('reason', $pattern)
+                    ->orWhereHas('price.productUnit', fn (Builder $unit): Builder => $unit->whereLike('name', $pattern)->orWhereLike('code', $pattern))
+                    ->orWhereHas('price.warehouse', fn (Builder $warehouse): Builder => $warehouse->whereLike('name', $pattern)->orWhereLike('code', $pattern))
+                    ->orWhereHas('changedBy', fn (Builder $user): Builder => $user->whereLike('name', $pattern)->orWhereLike('matricule', $pattern)));
+            })
             ->latest('effective_at')
             ->latest('id')
-            ->simplePaginate(15, ['*'], 'page', $page);
+            ->paginate($perPage, ['*'], 'page', $page);
     }
 
-    public function createProduct(array $attributes, array $prices): void
+    public function productPriceHistoryFilterUnits(Product $product): Collection
     {
-        DB::transaction(function () use ($attributes, $prices): void {
+        return $product->productUnits()->withTrashed()
+            ->whereHas('prices.history')
+            ->orderBy('name')->orderBy('code')
+            ->get(['code', 'name']);
+    }
+
+    public function productPriceHistoryFilterUsers(Product $product): Collection
+    {
+        return User::withTrashed()
+            ->whereIn('id', $this->productPriceHistoryQuery($product)->select('changed_by'))
+            ->orderBy('name')->orderBy('matricule')
+            ->get(['id', 'matricule', 'name']);
+    }
+
+    /** @return Builder<ProductPriceHistory> */
+    private function productPriceHistoryQuery(Product $product): Builder
+    {
+        return ProductPriceHistory::query()
+            ->whereIn('product_price_id', $this->productPricesQuery($product)->select('id'));
+    }
+
+    public function activeProductWarehouses(): Collection
+    {
+        return Warehouse::query()->where('is_active', true)->orderByDesc('is_main')->orderBy('name')->orderBy('id')
+            ->get(['id', 'code', 'name', 'is_main']);
+    }
+
+    public function productPriceFilterWarehouseOptions(Product $product): Collection
+    {
+        return Warehouse::withTrashed()
+            ->whereIn('id', $this->productPricesQuery($product)->select('warehouse_id'))
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['code', 'name']);
+    }
+
+    public function availablePriceWarehouse(?int $warehouseId): ?Warehouse
+    {
+        $warehouses = Warehouse::query()->where('is_active', true);
+        if ($warehouseId !== null) {
+            return $warehouses->find($warehouseId);
+        }
+
+        $options = $warehouses->orderByDesc('is_main')->orderBy('id')->limit(2)->get();
+        $warehouse = $options->first();
+
+        return $warehouse && ($warehouse->is_main || $options->count() === 1) ? $warehouse : null;
+    }
+
+    public function productPriceById(Product $product, int $id): ProductPrice
+    {
+        return $this->productPricesQuery($product)->findOrFail($id);
+    }
+
+    public function productPriceForWarehouse(ProductUnit $unit, int $warehouseId): ProductPrice
+    {
+        return $unit->prices()->firstOrNew(['warehouse_id' => $warehouseId]);
+    }
+
+    /** @return Builder<ProductPrice> */
+    private function productPricesQuery(Product $product): Builder
+    {
+        return ProductPrice::query()
+            ->whereIn('product_unit_id', $product->productUnits()->withTrashed()->select('product_units.id'));
+    }
+
+    public function createProduct(array $attributes, array $prices, ?int $warehouseId): void
+    {
+        DB::transaction(function () use ($attributes, $prices, $warehouseId): void {
             $product = Product::query()->create($attributes);
-            $this->saveProductPrices($this->ensureBaseProductUnit($product), $prices, $attributes['created_by']);
+            $baseUnit = $this->ensureBaseProductUnit($product);
+            if ($warehouseId !== null) {
+                $price = $this->productPriceForWarehouse($baseUnit, $warehouseId);
+                $this->saveProductPrice($price, $prices, $attributes['created_by']);
+            }
         });
     }
 
@@ -427,14 +668,6 @@ class CategoryManagementRepository implements CategoryManagementInterface
             $product->update($attributes);
 
             return $product->wasChanged('image') ? $previousImage : null;
-        });
-    }
-
-    public function updateProductPrices(int $id, array $prices, int $actorId, ?string $reason): void
-    {
-        DB::transaction(function () use ($id, $prices, $actorId, $reason): void {
-            $product = Product::query()->lockForUpdate()->findOrFail($id);
-            $this->saveProductPrices($this->ensureBaseProductUnit($product), $prices, $actorId, $reason);
         });
     }
 
@@ -452,14 +685,14 @@ class CategoryManagementRepository implements CategoryManagementInterface
             'code' => 'BASE-'.Str::ulid(),
             'name' => $product->baseUnit->name,
             'is_base' => true,
+            'is_active' => true,
             'is_default' => $product->productUnits()->where('is_default', true)->doesntExist(),
         ]);
     }
 
     /** @param array{purchase_price: string|int|float|null, reference_price: string|int|float|null} $prices */
-    private function saveProductPrices(ProductUnit $unit, array $prices, int $actorId, ?string $reason = null): void
+    public function saveProductPrice(ProductPrice $price, array $prices, int $actorId, ?string $reason = null, ?bool $isActive = null): void
     {
-        $price = $unit->price()->firstOrNew();
         $price->fill($prices);
         $effectiveAt = now();
         $currency = $price->currency ?? $this->productCurrency();
@@ -481,17 +714,24 @@ class CategoryManagementRepository implements CategoryManagementInterface
             }
         }
 
-        if ($changes === []) {
+        if ($isActive !== null) {
+            $price->is_active = $isActive;
+        }
+        if ($changes === [] && (! $price->exists || ! $price->isDirty('is_active'))) {
             return;
         }
 
         $price->fill([
             'currency' => $currency,
-            'effective_at' => $effectiveAt,
             $price->exists ? 'updated_by' : 'created_by' => $actorId,
         ]);
-        $unit->price()->save($price);
-        $price->history()->createMany($changes);
+        if ($changes !== []) {
+            $price->effective_at = $effectiveAt;
+        }
+        $price->save();
+        if ($changes !== []) {
+            $price->history()->createMany($changes);
+        }
     }
 
     public function codeExists(string $code, ?int $ignoreId = null): bool

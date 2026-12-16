@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\ProductPriceType;
+use App\Enums\StockAdjustmentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CategoryManagement\CategoryRequest;
 use App\Http\Requests\CategoryManagement\DeleteCategoryProductRequest;
@@ -16,19 +17,29 @@ use App\Http\Requests\CategoryManagement\SaveCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\SaveProductBarcodeRequest;
 use App\Http\Requests\CategoryManagement\SaveProductImageRequest;
 use App\Http\Requests\CategoryManagement\SaveProductPackagingRequest;
+use App\Http\Requests\CategoryManagement\SaveProductStockAdjustmentRequest;
+use App\Http\Requests\CategoryManagement\SaveProductStockRequest;
 use App\Http\Requests\CategoryManagement\SaveProductUnitRequest;
+use App\Http\Requests\CategoryManagement\StoreProductStockInventoryRequest;
 use App\Http\Requests\CategoryManagement\UpdateProductBarcodeArchiveRequest;
 use App\Http\Requests\CategoryManagement\UpdateProductPricesRequest;
+use App\Http\Requests\CategoryManagement\UpdateProductStockInventoryRequest;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductBarcode;
 use App\Models\ProductImage;
 use App\Models\ProductPackaging;
+use App\Models\ProductPrice;
 use App\Models\ProductPriceHistory;
 use App\Models\ProductUnit;
 use App\Models\Stock;
+use App\Models\StockAdjustmentItem;
+use App\Models\StockInventoryItem;
 use App\Models\StockMovement;
 use App\Services\CategoryManagementService;
+use App\Services\ProductStockAdjustmentService;
+use App\Services\ProductStockInventoryService;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -94,6 +105,7 @@ class CategoryManagementController extends Controller
             $tab,
             (int) $request->validated('page', 1),
             (bool) $request->validated('archived', false),
+            $request->safe()->only(['warehouse_code', 'status', 'date_from', 'date_to', 'search', 'unit_code', 'user_encrypted_id', 'stock_encrypted_id', 'per_page']),
         );
         $canDelete = $request->user()->can('categories.delete');
         $productPayload = $this->productPayload($product, true);
@@ -111,8 +123,25 @@ class CategoryManagementController extends Controller
             'pagination' => $entries === null ? null : [
                 'page' => $entries->currentPage(),
                 'has_more' => $entries->hasMorePages(),
+                ...($entries instanceof LengthAwarePaginator ? [
+                    'last_page' => $entries->lastPage(),
+                    'per_page' => $entries->perPage(),
+                    'total' => $entries->total(),
+                ] : []),
             ],
             ...match ($tab) {
+                'prices' => [
+                    'price_unit_options' => $service->productPriceUnitOptions($product),
+                    'price_warehouse_options' => $service->productWarehouseOptions(),
+                    'price_filter_warehouse_options' => $service->productPriceFilterWarehouseOptions($product),
+                ],
+                'price-history' => $service->productPriceHistoryFilterOptions($product, $request->validated('user_encrypted_id')),
+                'stock' => ['stock_warehouse_options' => $service->productStockWarehouseOptions($product)],
+                'inventories' => ['inventory_warehouse_options' => $product->track_stock ? $service->productWarehouseOptions() : []],
+                'adjustments' => [
+                    'adjustment_warehouse_options' => $service->productAdjustmentWarehouseOptions($product),
+                    'adjustment_type_options' => array_map(fn (StockAdjustmentType $type): array => ['value' => $type->value, 'label' => $type->label()], StockAdjustmentType::manual()),
+                ],
                 'units' => [
                     'product_unit_options' => $service->productUnitOptions(),
                     'abilities' => ['delete' => $canDelete],
@@ -146,9 +175,10 @@ class CategoryManagementController extends Controller
 
     public function updateProductPrices(UpdateProductPricesRequest $request, CategoryManagementService $service): JsonResponse
     {
-        $service->updateProductPrices($request->validated(), $request->user()->id);
+        $creating = $request->isMethod('POST');
+        $service->updateProductPrices($request->validated(), $request->user()->id, $creating);
 
-        return response()->json(['message' => 'Prix enregistrés.']);
+        return response()->json(['message' => $creating ? 'Tarif ajouté.' : 'Prix enregistrés.'], $creating ? 201 : 200);
     }
 
     public function saveProductUnit(SaveProductUnitRequest $request, CategoryManagementService $service): JsonResponse
@@ -158,6 +188,61 @@ class CategoryManagementController extends Controller
         return $request->isMethod('POST')
             ? response()->json(['message' => 'Unité ajoutée.'], 201)
             : response()->json(['message' => 'Unité modifiée.']);
+    }
+
+    public function saveProductStock(SaveProductStockRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $service->saveProductStock($request->validated(), $request->user()->id);
+
+        return $request->isMethod('POST')
+            ? response()->json(['message' => 'Stock initialisé.'], 201)
+            : response()->json(['message' => 'Stock mis à jour.']);
+    }
+
+    public function storeProductStockInventory(StoreProductStockInventoryRequest $request, ProductStockInventoryService $service): JsonResponse
+    {
+        $item = $service->create($request->validated(), $request->user()->id);
+
+        return response()->json(['inventory' => $this->stockInventoryPayload($item), 'message' => 'Inventaire créé.'], 201);
+    }
+
+    public function saveProductStockAdjustment(SaveProductStockAdjustmentRequest $request, ProductStockAdjustmentService $service): JsonResponse
+    {
+        $data = $request->validated();
+        $actorId = $request->user()->id;
+
+        if ($request->isMethod('POST')) {
+            $item = $service->create($data, $actorId);
+
+            return response()->json(['adjustment' => $this->stockAdjustmentPayload($item), 'message' => 'Ajustement créé.'], 201);
+        }
+
+        $item = $service->update($data, $actorId);
+        $message = match ($data['action']) {
+            'edit' => 'Brouillon enregistré.',
+            'submit' => 'Ajustement soumis à validation.',
+            'reopen' => 'Ajustement remis en brouillon.',
+            'validate' => 'Ajustement validé et stock mis à jour.',
+            'cancel' => 'Ajustement annulé.',
+        };
+
+        return response()->json(['adjustment' => $this->stockAdjustmentPayload($item), 'message' => $message]);
+    }
+
+    public function updateProductStockInventory(UpdateProductStockInventoryRequest $request, ProductStockInventoryService $service): JsonResponse
+    {
+        $data = $request->validated();
+        $item = $service->update($data, $request->user()->id);
+        $message = match ($data['action']) {
+            'start' => 'Inventaire démarré.',
+            'count' => 'Comptage enregistré.',
+            'submit' => 'Inventaire soumis à validation.',
+            'validate' => 'Inventaire validé et stock mis à jour.',
+            'recount' => 'Comptage repris.',
+            'cancel' => 'Inventaire annulé.',
+        };
+
+        return response()->json(['inventory' => $this->stockInventoryPayload($item), 'message' => $message]);
     }
 
     public function destroyProductUnit(DeleteProductUnitRequest $request, CategoryManagementService $service): JsonResponse
@@ -286,6 +371,7 @@ class CategoryManagementController extends Controller
             'parent_options' => $service->parentOptions(),
             'product_unit_options' => $canUpdate ? $service->productUnitOptions() : [],
             'product_brand_options' => $canUpdate ? $service->productBrandOptions() : [],
+            'price_warehouse_options' => $canUpdate ? $service->productWarehouseOptions() : [],
             'product_currency' => $service->productCurrency(),
             'abilities' => [
                 'create' => $request->user()->can('categories.create'),
@@ -417,7 +503,7 @@ class CategoryManagementController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function productManagementEntry(ProductImage|ProductPackaging|ProductUnit|Stock|StockMovement|ProductPriceHistory $entry): array
+    private function productManagementEntry(ProductImage|ProductPackaging|ProductPrice|ProductUnit|Stock|StockAdjustmentItem|StockInventoryItem|StockMovement|ProductPriceHistory $entry): array
     {
         return match (true) {
             $entry instanceof ProductImage => [
@@ -427,13 +513,18 @@ class CategoryManagementController extends Controller
             ],
             $entry instanceof ProductUnit => $this->productUnitPayload($entry),
             $entry instanceof ProductPackaging => $this->productPackagingPayload($entry),
-            $entry instanceof Stock => [
-                'id' => $entry->id,
+            $entry instanceof ProductPrice => [
+                ...$entry->only(['id', 'encrypted_id', 'purchase_price', 'reference_price', 'currency', 'is_active']),
+                'effective_at' => $entry->effective_at?->toIso8601String(),
+                'product_unit' => $entry->productUnit?->only(['code', 'name']),
                 'warehouse' => $entry->warehouse?->only(['code', 'name']),
-                'quantity' => $entry->quantity,
-                'damaged_quantity' => $entry->damaged_quantity,
-                'minimum_quantity' => $entry->minimum_quantity,
-                'maximum_quantity' => $entry->maximum_quantity,
+            ],
+            $entry instanceof Stock => [
+                ...$entry->only(['id', 'encrypted_id', 'quantity', 'damaged_quantity', 'minimum_quantity', 'maximum_quantity']),
+                'warehouse' => $entry->warehouse?->only(['code', 'name']),
+                'warehouse_available' => $entry->warehouse?->is_active && ! $entry->warehouse->trashed(),
+                'version' => $entry->version(),
+                'last_movement_at' => $entry->last_movement_at?->toIso8601String(),
                 'last_counted_at' => $entry->last_counted_at?->toIso8601String(),
             ],
             $entry instanceof StockMovement => [
@@ -444,8 +535,12 @@ class CategoryManagementController extends Controller
                 'quantity_delta' => $entry->quantity_delta,
                 'quantity_before' => $entry->quantity_before,
                 'quantity_after' => $entry->quantity_after,
+                'reason' => $entry->reason,
+                'notes' => $entry->notes,
                 'occurred_at' => $entry->occurred_at?->toIso8601String(),
             ],
+            $entry instanceof StockInventoryItem => $this->stockInventoryPayload($entry),
+            $entry instanceof StockAdjustmentItem => $this->stockAdjustmentPayload($entry),
             default => [
                 'id' => $entry->id,
                 'price_type' => ProductPriceType::tryFrom($entry->price_type)?->label() ?? $entry->price_type,
@@ -453,9 +548,61 @@ class CategoryManagementController extends Controller
                 'new_price' => $entry->new_price,
                 'currency' => $entry->currency,
                 'reason' => $entry->reason,
+                'product_unit' => $entry->price?->productUnit?->only(['code', 'name']),
+                'warehouse' => $entry->price?->warehouse?->only(['code', 'name']),
                 'changed_by' => $entry->changedBy?->name,
                 'effective_at' => $entry->effective_at?->toIso8601String(),
             ],
         };
+    }
+
+    /** @return array<string, mixed> */
+    private function stockInventoryPayload(StockInventoryItem $item): array
+    {
+        $inventory = $item->inventory;
+        $warehouse = $inventory->warehouse;
+
+        return [
+            ...$item->only(['id', 'expected_quantity', 'expected_damaged_quantity', 'counted_quantity', 'damaged_quantity']),
+            ...$inventory->only(['reference', 'name', 'notes', 'cancellation_reason']),
+            'inventory_encrypted_id' => $inventory->encrypted_id,
+            'inventory_date' => $inventory->inventory_date->toDateString(),
+            'status' => $inventory->status->value,
+            'status_label' => $inventory->status->label(),
+            'warehouse' => $warehouse?->only(['code', 'name']),
+            'warehouse_available' => $warehouse?->is_active && ! $warehouse->trashed(),
+            'single_product' => (int) $inventory->items_count === 1,
+            'variance' => $item->variance(),
+            'damaged_variance' => $item->damagedVariance(),
+            'count_notes' => $item->notes,
+            'counted_at' => $item->counted_at?->toIso8601String(),
+            'validated_at' => $inventory->validated_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function stockAdjustmentPayload(StockAdjustmentItem $item): array
+    {
+        $adjustment = $item->adjustment;
+        $warehouse = $adjustment->warehouse;
+
+        return [
+            ...$item->only(['id', 'quantity_before', 'quantity_after', 'unit_cost']),
+            ...$adjustment->only(['reference', 'reason', 'notes', 'cancellation_reason']),
+            'adjustment_encrypted_id' => $adjustment->encrypted_id,
+            'adjustment_date' => $adjustment->adjustment_date->toDateString(),
+            'type' => $adjustment->type->value,
+            'type_label' => $adjustment->type->label(),
+            'status' => $adjustment->status->value,
+            'status_label' => $adjustment->status->label(),
+            'warehouse' => $warehouse?->only(['code', 'name']),
+            'warehouse_available' => $warehouse?->is_active && ! $warehouse->trashed(),
+            'can_manage' => $adjustment->canBeManagedFromProduct(),
+            'inventory_reference' => $adjustment->inventory?->reference,
+            'variance' => (string) $item->variance(),
+            'validated_at' => $adjustment->validated_at?->toIso8601String(),
+            'item_reason' => $item->reason,
+            'item_notes' => $item->notes,
+        ];
     }
 }

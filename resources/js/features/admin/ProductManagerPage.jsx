@@ -1,11 +1,15 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { Link, useSearchParams } from "react-router-dom";
 import { ProductBarcodeDialog } from "./ProductBarcodeDialog";
 import { ProductBarcodeValue } from "./ProductBarcodeValue";
 import { ProductImageDialog } from "./ProductImageDialog";
 import { ProductPackagingDialog } from "./ProductPackagingDialog";
-import { ProductPriceFields } from "./ProductPriceFields";
+import { ProductPriceDialog } from "./ProductPriceDialog";
+import { ProductPriceFilterDialog } from "./ProductPriceFilterDialog";
+import { ProductStockAdjustmentDialog } from "./ProductStockAdjustmentDialog";
+import { ProductStockDialog } from "./ProductStockDialog";
+import { formatStockDate, ProductStockInventoryDialog, StockOperationStatus } from "./ProductStockInventoryDialog";
 import { requestErrorMessage } from "./requestErrorMessage";
 
 const tabs = [
@@ -15,9 +19,15 @@ const tabs = [
     { id: "barcodes", label: "Codes-barres" },
     { id: "packagings", label: "Emballages" },
     { id: "stock", label: "Stock" },
-    { id: "movements", label: "Mouvements" },
+    { id: "inventories", label: "Inventaires" },
+    { id: "adjustments", label: "Ajustements" },
     { id: "price-history", label: "Historique des prix" },
 ];
+const priceFilterKeys = ["warehouse_code", "status", "date_from", "date_to"];
+const priceHistoryFilterKeys = ["date_from", "date_to", "unit_code", "user_encrypted_id"];
+const priceHistoryQueryKeys = ["search", "per_page", ...priceHistoryFilterKeys];
+const priceHistoryPageSizes = [10, 20, 50, 100];
+const stockMovementPageSizes = [10, 20, 50];
 const quantityFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 const movementLabels = {
@@ -39,11 +49,17 @@ function formatMoney(value, currency) {
 }
 
 function formatQuantity(value) {
-    return value == null ? "—" : quantityFormatter.format(Number(value));
+    return value == null ? "—" : quantityFormatter.format(value);
 }
 
 function formatDate(value) {
     return value ? dateFormatter.format(new Date(value)) : "—";
+}
+
+function StockQuantityVariation({ quantity }) {
+    const color = quantity < 0 ? "text-red-700" : quantity > 0 ? "text-emerald-700" : "text-slate-700";
+
+    return <span className={`whitespace-nowrap font-semibold tabular-nums ${color}`}>{quantity > 0 && "+"}{formatQuantity(quantity)}</span>;
 }
 
 function ProductPreviewImage({ image, name }) {
@@ -63,6 +79,17 @@ function ProductPreviewImage({ image, name }) {
 }
 
 const tabTables = {
+    prices: {
+        emptyMessage: "Aucun tarif enregistré pour ce produit.",
+        columns: [
+            ["Unité", (entry) => entry.product_unit?.name ?? "—"],
+            ["Entrepôt", (entry) => entry.warehouse?.name ?? "Non renseigné"],
+            ["Prix d’achat", (entry) => formatMoney(entry.purchase_price, entry.currency)],
+            ["Prix de vente de référence", (entry) => formatMoney(entry.reference_price, entry.currency)],
+            ["Date d’effet", (entry) => formatDate(entry.effective_at)],
+            ["Statut", (entry) => entry.is_active ? "Actif" : "Inactif"],
+        ],
+    },
     packagings: {
         emptyMessage: "Aucun emballage associé à ce produit.",
         columns: [
@@ -129,29 +156,66 @@ const tabTables = {
         emptyMessage: "Aucun stock enregistré pour ce produit.",
         columns: [
             ["Entrepôt", (entry) => entry.warehouse?.name ?? "—"],
-            ["Quantité", (entry) => formatQuantity(entry.quantity)],
+            ["Disponible", (entry) => formatQuantity(entry.quantity)],
             ["Endommagée", (entry) => formatQuantity(entry.damaged_quantity)],
             ["Minimum", (entry) => formatQuantity(entry.minimum_quantity)],
             ["Maximum", (entry) => formatQuantity(entry.maximum_quantity)],
             ["Dernier inventaire", (entry) => formatDate(entry.last_counted_at)],
+            ["Dernier mouvement", (entry) => formatDate(entry.last_movement_at)],
         ],
     },
-    movements: {
-        emptyMessage: "Aucun mouvement enregistré pour ce produit.",
+    inventories: {
+        emptyMessage: "Aucun inventaire enregistré pour ce produit.",
+        columns: [
+            ["Inventaire", (entry) => <>
+                <span className="font-medium text-slate-950">{entry.name || entry.reference}</span>
+                {entry.name && <p className="mt-1 text-xs text-slate-500">{entry.reference}</p>}
+            </>],
+            ["Entrepôt", (entry) => entry.warehouse?.name ?? "—"],
+            ["Date", (entry) => formatStockDate(entry.inventory_date)],
+            ["Attendu", (entry) => formatQuantity(entry.expected_quantity)],
+            ["Compté", (entry) => formatQuantity(entry.counted_quantity)],
+            ["Écart", (entry) => <StockQuantityVariation quantity={entry.variance} />],
+            ["Statut", (entry) => <StockOperationStatus status={entry.status} label={entry.status_label} />],
+        ],
+    },
+    adjustments: {
+        emptyMessage: "Aucun ajustement enregistré pour ce produit.",
+        columns: [
+            ["Référence", (entry) => <span className="font-medium text-slate-950">{entry.reference}</span>],
+            ["Entrepôt", (entry) => entry.warehouse?.name ?? "—"],
+            ["Date", (entry) => formatStockDate(entry.adjustment_date)],
+            ["Type", (entry) => entry.type_label],
+            ["Avant", (entry) => formatQuantity(entry.quantity_before)],
+            ["Après", (entry) => formatQuantity(entry.quantity_after)],
+            ["Variation", (entry) => <StockQuantityVariation quantity={entry.variance} />],
+            ["Statut", (entry) => <StockOperationStatus status={entry.status} label={entry.status_label} />],
+        ],
+    },
+    "stock-movements": {
+        emptyMessage: "Aucun mouvement enregistré pour ce stock.",
+        resultLabel: "mouvement",
         columns: [
             ["Date", (entry) => formatDate(entry.occurred_at)],
             ["Référence", (entry) => entry.reference],
             ["Entrepôt", (entry) => entry.warehouse?.name ?? "—"],
             ["Type", (entry) => movementLabels[entry.type] ?? entry.type],
-            ["Variation", (entry) => formatQuantity(entry.quantity_delta)],
+            ["Variation", (entry) => <StockQuantityVariation quantity={entry.quantity_delta} />],
             ["Avant", (entry) => formatQuantity(entry.quantity_before)],
             ["Après", (entry) => formatQuantity(entry.quantity_after)],
+            ["Motif", (entry) => <>
+                {entry.reason ?? "—"}
+                {entry.notes && <p className="mt-1 text-xs text-slate-500">{entry.notes}</p>}
+            </>],
         ],
     },
     "price-history": {
         emptyMessage: "Aucune modification de prix enregistrée.",
+        resultLabel: "modification",
         columns: [
             ["Date", (entry) => formatDate(entry.effective_at)],
+            ["Unité", (entry) => entry.product_unit?.name ?? "—"],
+            ["Entrepôt", (entry) => entry.warehouse?.name ?? "Non renseigné"],
             ["Tarif", (entry) => entry.price_type],
             ["Ancien prix", (entry) => formatMoney(entry.old_price, entry.currency)],
             ["Nouveau prix", (entry) => formatMoney(entry.new_price, entry.currency)],
@@ -206,45 +270,39 @@ function ProductSummary({ product }) {
     );
 }
 
-function ProductPricesForm({ product, productId, currency, onSaved }) {
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
-
-    async function savePrices(event) {
-        event.preventDefault();
-        if (saving) return;
-
-        const values = Object.fromEntries(new FormData(event.currentTarget));
-        setSaving(true);
-        setError("");
-        try {
-            const { data } = await axios.put("/api/admin/categories/products/prices", {
-                ...values,
-                product_encrypted_id: productId,
-            });
-            onSaved(data.message);
-        } catch (requestError) {
-            setError(requestErrorMessage(requestError, "Les prix n’ont pas pu être enregistrés."));
-        } finally {
-            setSaving(false);
-        }
-    }
+function ProductPricesPanel({ details, productId, loading, onRefresh, onSaved, pageLink, priceFilters, filterWarehouses, onApplyPriceFilters }) {
+    const [dialog, setDialog] = useState(null);
+    const [filterOpen, setFilterOpen] = useState(false);
+    const hasWarehouses = (details?.price_warehouse_options.length ?? 0) > 0;
+    const filterCount = Object.keys(priceFilters).length;
 
     return (
-        <form onSubmit={savePrices} className="max-w-2xl space-y-4 p-4 sm:p-6">
-            <p className="text-sm text-slate-600">Prix par unité de base{product.base_unit ? ` · ${product.base_unit}` : ""}</p>
-            <fieldset disabled={saving} className="space-y-4">
-                <ProductPriceFields product={product} currency={product.currency ?? currency} />
-                <label className="block space-y-1.5 text-sm font-medium text-slate-700">
-                    Motif de la modification
-                    <textarea name="reason" rows={2} maxLength={1000} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
-                </label>
-            </fieldset>
-            {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-            <button type="submit" disabled={saving} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
-                {saving ? "Enregistrement…" : "Enregistrer les prix"}
-            </button>
-        </form>
+        <>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-b border-slate-100 p-4 sm:px-6">
+                {details && !hasWarehouses && <p className="text-sm text-slate-600">Un entrepôt actif est nécessaire pour ajouter un tarif.</p>}
+                <button type="button" aria-haspopup="dialog" disabled={loading} onClick={() => setFilterOpen(true)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+                    Filtrer{filterCount > 0 && ` (${filterCount})`}
+                </button>
+                <button type="button" disabled={loading} onClick={onRefresh} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+                    Actualiser
+                </button>
+                <button type="button" disabled={!hasWarehouses} onClick={() => setDialog({ price: null })} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
+                    Ajouter un tarif
+                </button>
+            </div>
+            {loading && <p role="status" className="p-6 text-sm text-slate-600">Chargement des prix…</p>}
+            {details && <ProductEntries tab="prices" entries={details.entries} pagination={details.pagination} pageLink={pageLink} emptyMessage={filterCount > 0 ? "Aucun tarif ne correspond aux filtres." : undefined} renderActions={(price) => (
+                <button type="button" onClick={() => setDialog({ price })} className="rounded-md px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-50">Modifier</button>
+            )} />}
+            {filterOpen && <ProductPriceFilterDialog filters={priceFilters} warehouses={filterWarehouses} onClose={() => setFilterOpen(false)} onApply={(nextFilters) => {
+                setFilterOpen(false);
+                onApplyPriceFilters(nextFilters);
+            }} />}
+            {details && dialog && <ProductPriceDialog price={dialog.price} details={details} productId={productId} onClose={() => setDialog(null)} onSaved={(message) => {
+                setDialog(null);
+                onSaved(message);
+            }} />}
+        </>
     );
 }
 
@@ -491,8 +549,317 @@ function ProductPackagingsPanel({ details, productId, loading, onRefresh, onSave
     );
 }
 
-function ProductEntries({ tab, entries, pagination, pageLink, renderActions, currency, emptyMessage = tabTables[tab].emptyMessage }) {
-    const { columns } = tabTables[tab];
+function ProductStockMovementsDialog({ stock, productId, onClose }) {
+    const dialogRef = useRef(null);
+    const [request, setRequest] = useState({ page: 1, search: "", perPage: stockMovementPageSizes[0] });
+    const [response, setResponse] = useState(null);
+    const loaded = response?.request === request;
+
+    useEffect(() => {
+        const dialog = dialogRef.current;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const delay = window.setTimeout(() => {
+            axios.get("/api/admin/categories/products/manage", {
+                params: {
+                    product_encrypted_id: productId,
+                    stock_encrypted_id: stock.encrypted_id,
+                    tab: "movements",
+                    page: request.page,
+                    per_page: request.perPage,
+                    search: request.search.trim() || undefined,
+                },
+                signal: controller.signal,
+            }).then(({ data }) => {
+                if (!controller.signal.aborted) setResponse({ request, data });
+            }).catch((error) => {
+                if (!controller.signal.aborted) setResponse({
+                    request,
+                    error: requestErrorMessage(error, "Impossible de charger les mouvements du stock."),
+                });
+            });
+        }, 250);
+
+        return () => {
+            window.clearTimeout(delay);
+            controller.abort();
+        };
+    }, [productId, stock.encrypted_id, request]);
+
+    return (
+        <dialog
+            ref={dialogRef}
+            aria-labelledby="product-stock-movements-title"
+            onCancel={(event) => {
+                event.preventDefault();
+                onClose();
+            }}
+            className="m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-6xl overflow-y-auto rounded-2xl bg-white shadow-xl backdrop:bg-slate-950/50"
+        >
+            <header className="sticky top-0 z-10 flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
+                <div className="min-w-0">
+                    <h2 id="product-stock-movements-title" className="text-lg font-semibold text-slate-950">Mouvements du stock</h2>
+                    {stock.warehouse && <p className="mt-1 break-words text-sm text-slate-600">{stock.warehouse.name} ({stock.warehouse.code})</p>}
+                </div>
+                <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Fermer</button>
+            </header>
+            <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3 sm:px-6">
+                <input
+                    type="search"
+                    aria-label="Rechercher un mouvement de stock"
+                    placeholder="Rechercher par référence ou motif…"
+                    maxLength={255}
+                    value={request.search}
+                    onChange={(event) => setRequest({ ...request, search: event.target.value, page: 1 })}
+                    className="min-w-0 flex-1 basis-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 sm:basis-64"
+                />
+                <select
+                    aria-label="Nombre de mouvements par page"
+                    value={request.perPage}
+                    onChange={(event) => setRequest({ ...request, perPage: Number(event.target.value), page: 1 })}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700"
+                >
+                    {stockMovementPageSizes.map((size) => <option key={size} value={size}>{size} lignes</option>)}
+                </select>
+            </div>
+            {!loaded && <p role="status" className="p-6 text-sm text-slate-600">Chargement des mouvements…</p>}
+            {loaded && response.error && (
+                <div className="flex flex-wrap items-center gap-3 p-6 text-sm">
+                    <p role="alert" className="text-red-700">{response.error}</p>
+                    <button type="button" onClick={() => setRequest({ ...request })} className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">Réessayer</button>
+                </div>
+            )}
+            {loaded && response.data && <ProductEntries
+                tab="stock-movements"
+                entries={response.data.entries}
+                pagination={response.data.pagination}
+                onPageChange={(page) => setRequest({ ...request, page })}
+                emptyMessage={request.search.trim() ? "Aucun mouvement ne correspond à votre recherche." : undefined}
+            />}
+        </dialog>
+    );
+}
+
+function StockActionButton({ label, ariaLabel, className, onClick, children }) {
+    return (
+        <span className="group relative inline-flex shrink-0">
+            <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={ariaLabel}
+                onClick={onClick}
+                className={`inline-flex size-9 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${className}`}
+            >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-5">
+                    {children}
+                </svg>
+            </button>
+            <span aria-hidden="true" className="pointer-events-none invisible absolute right-0 bottom-full z-10 mb-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-medium text-white group-hover:visible group-focus-within:visible">
+                {label}
+            </span>
+        </span>
+    );
+}
+
+function ProductStocksPanel({ details, productId, loading, onRefresh, onSaved, pageLink }) {
+    const [dialog, setDialog] = useState(null);
+    const trackStock = details?.product.track_stock;
+    const warehouses = details?.stock_warehouse_options ?? [];
+
+    return (
+        <>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-b border-slate-100 p-4 sm:px-6">
+                {details && !trackStock && <p className="mr-auto text-sm text-slate-600">Le suivi du stock est désactivé pour ce produit.</p>}
+                {trackStock && !warehouses.length && <p className="mr-auto text-sm text-slate-600">Aucun entrepôt disponible pour initialiser un stock.</p>}
+                <button type="button" disabled={loading} onClick={onRefresh} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+                    Actualiser
+                </button>
+                {trackStock && warehouses.length > 0 && (
+                    <button type="button" onClick={() => setDialog({ type: "edit", stock: null })} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">
+                        Initialiser un stock
+                    </button>
+                )}
+            </div>
+            {loading && <p role="status" className="p-6 text-sm text-slate-600">Chargement du stock…</p>}
+            {details && <ProductEntries
+                tab="stock"
+                entries={details.entries}
+                pagination={details.pagination}
+                pageLink={pageLink}
+                renderActions={(stock) => (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <StockActionButton
+                            label="Mouvements"
+                            ariaLabel={stock.warehouse ? `Mouvements du stock de ${stock.warehouse.name}` : "Mouvements du stock"}
+                            onClick={() => setDialog({ type: "movements", stock })}
+                            className="bg-blue-700 text-white hover:bg-blue-800"
+                        >
+                            <path d="M3 12a9 9 0 1 1 2.64 6.36M3 7v5h5m4-5v5l3 2" />
+                        </StockActionButton>
+                        {trackStock && (stock.warehouse_available ? (
+                            <StockActionButton
+                                label="Modifier"
+                                ariaLabel={`Modifier le stock de ${stock.warehouse.name}`}
+                                onClick={() => setDialog({ type: "edit", stock })}
+                                className="text-emerald-800 hover:bg-emerald-50"
+                            >
+                                <path d="m16 4 4 4M4 20l4.25-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />
+                            </StockActionButton>
+                        ) : <span className="text-xs text-slate-500">Entrepôt indisponible</span>)}
+                    </div>
+                )}
+            />}
+            {dialog?.type === "movements" && <ProductStockMovementsDialog stock={dialog.stock} productId={productId} onClose={() => setDialog(null)} />}
+            {details && dialog?.type === "edit" && <ProductStockDialog
+                stock={dialog.stock}
+                warehouses={warehouses}
+                productId={productId}
+                baseUnit={details.product.base_unit}
+                onClose={() => setDialog(null)}
+                onSaved={(message) => {
+                    setDialog(null);
+                    onSaved(message);
+                }}
+                onRefresh={() => {
+                    setDialog(null);
+                    onRefresh();
+                }}
+            />}
+        </>
+    );
+}
+
+function ProductInventoriesPanel({ details, productId, loading, onRefresh, onSaved, pageLink }) {
+    const [dialog, setDialog] = useState(null);
+    const trackStock = details?.product.track_stock;
+    const warehouses = details?.inventory_warehouse_options ?? [];
+
+    function openInventory(initialInventory = null) {
+        setDialog({ initialInventory, warehouses, trackingEnabled: trackStock, product: details.product });
+    }
+
+    return (
+        <>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-b border-slate-100 p-4 sm:px-6">
+                {details && !trackStock && <p className="mr-auto text-sm text-slate-600">Le suivi du stock est désactivé pour ce produit.</p>}
+                {trackStock && !warehouses.length && <p className="mr-auto text-sm text-slate-600">Aucun entrepôt actif disponible pour un inventaire.</p>}
+                <button type="button" disabled={loading} onClick={onRefresh} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Actualiser</button>
+                {trackStock && warehouses.length > 0 && (
+                    <button type="button" aria-haspopup="dialog" onClick={() => openInventory()} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Nouvel inventaire</button>
+                )}
+            </div>
+            {loading && <p role="status" className="p-6 text-sm text-slate-600">Chargement des inventaires…</p>}
+            {details && <ProductEntries
+                tab="inventories"
+                entries={details.entries}
+                pagination={details.pagination}
+                pageLink={pageLink}
+                renderActions={(inventory) => (
+                    <button type="button" aria-haspopup="dialog" aria-label={`Ouvrir l’inventaire ${inventory.reference}`} onClick={() => openInventory(inventory)} className="rounded-md px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-50">Ouvrir</button>
+                )}
+            />}
+            {dialog && <ProductStockInventoryDialog {...dialog} productId={productId} onClose={() => setDialog(null)} onSaved={onSaved} />}
+        </>
+    );
+}
+
+function ProductAdjustmentsPanel({ details, productId, loading, onRefresh, onSaved, pageLink }) {
+    const [dialog, setDialog] = useState(null);
+    const trackStock = details?.product.track_stock;
+    const warehouses = details?.adjustment_warehouse_options ?? [];
+
+    function openAdjustment(initialAdjustment = null) {
+        setDialog({ initialAdjustment, warehouses, types: details.adjustment_type_options, product: details.product });
+    }
+
+    return (
+        <>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-b border-slate-100 p-4 sm:px-6">
+                {details && !trackStock && <p className="mr-auto text-sm text-slate-600">Le suivi du stock est désactivé pour ce produit.</p>}
+                {trackStock && !warehouses.length && <p className="mr-auto text-sm text-slate-600">Aucun entrepôt actif disponible pour un ajustement.</p>}
+                <button type="button" disabled={loading} onClick={onRefresh} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Actualiser</button>
+                {trackStock && warehouses.length > 0 && (
+                    <button type="button" aria-haspopup="dialog" onClick={() => openAdjustment()} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Nouvel ajustement</button>
+                )}
+            </div>
+            {loading && <p role="status" className="p-6 text-sm text-slate-600">Chargement des ajustements…</p>}
+            {details && <ProductEntries
+                tab="adjustments"
+                entries={details.entries}
+                pagination={details.pagination}
+                pageLink={pageLink}
+                renderActions={(adjustment) => (
+                    <button type="button" aria-haspopup="dialog" aria-label={`Ouvrir l’ajustement ${adjustment.reference}`} onClick={() => openAdjustment(adjustment)} className="rounded-md px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-50">Ouvrir</button>
+                )}
+            />}
+            {dialog && <ProductStockAdjustmentDialog {...dialog} productId={productId} onClose={() => setDialog(null)} onSaved={onSaved} />}
+        </>
+    );
+}
+
+function ProductPriceHistoryPanel({ details, loading, pageLink, query, onChangeQuery }) {
+    const [filterOpen, setFilterOpen] = useState(false);
+    const filterCount = [query.date_from || query.date_to, query.unit_code, query.user_encrypted_id].filter(Boolean).length;
+    const selectedPageSize = Number(query.per_page ?? 10);
+
+    return (
+        <>
+            <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4 sm:px-6">
+                <input
+                    type="search"
+                    aria-label="Rechercher dans l’historique des prix"
+                    placeholder="Rechercher par motif, unité, entrepôt ou utilisateur…"
+                    value={query.search ?? ""}
+                    maxLength={255}
+                    onChange={(event) => onChangeQuery({ search: event.target.value }, { replace: true })}
+                    className="min-w-0 flex-1 basis-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 sm:basis-64"
+                />
+                <select
+                    aria-label="Nombre de lignes par page"
+                    value={priceHistoryPageSizes.includes(selectedPageSize) ? selectedPageSize : 10}
+                    onChange={(event) => onChangeQuery({ per_page: event.target.value })}
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700"
+                >
+                    {priceHistoryPageSizes.map((size) => <option key={size} value={size}>{size} lignes</option>)}
+                </select>
+                <button type="button" aria-haspopup="dialog" disabled={!details} onClick={() => setFilterOpen(true)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+                    Filtre{filterCount > 0 && ` (${filterCount})`}
+                </button>
+            </div>
+            {loading && <p role="status" className="p-6 text-sm text-slate-600">Chargement de l’historique des prix…</p>}
+            {details && <ProductEntries
+                tab="price-history"
+                entries={details.entries}
+                pagination={details.pagination}
+                pageLink={pageLink}
+                emptyMessage={query.search?.trim() || filterCount ? "Aucune modification de prix ne correspond à vos critères." : undefined}
+            />}
+            {filterOpen && details && <ProductPriceFilterDialog
+                filters={query}
+                historyOptions={{ units: details.history_unit_options, users: details.history_user_options }}
+                onClose={() => setFilterOpen(false)}
+                onApply={(nextFilters) => {
+                    setFilterOpen(false);
+                    onChangeQuery(Object.fromEntries(priceHistoryFilterKeys.map((key) => [key, nextFilters[key]])));
+                }}
+            />}
+        </>
+    );
+}
+
+function ProductEntries({ tab, entries, pagination, pageLink, onPageChange, renderActions, currency, emptyMessage = tabTables[tab].emptyMessage }) {
+    const { columns, resultLabel } = tabTables[tab];
+
+    function renderPageControl(label, page) {
+        const className = "rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50";
+        return onPageChange
+            ? <button type="button" onClick={() => onPageChange(page)} className={className}>{label}</button>
+            : <Link to={pageLink(page)} className={className}>{label}</Link>;
+    }
 
     return (
         <>
@@ -516,12 +883,15 @@ function ProductEntries({ tab, entries, pagination, pageLink, renderActions, cur
                     </table>
                 </div>
             )}
-            {pagination && (pagination.page > 1 || pagination.has_more) && (
+            {pagination && (pagination.last_page || pagination.page > 1 || pagination.has_more) && (
                 <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-700">
-                    <span>Page {pagination.page}</span>
+                    <span>
+                        {resultLabel && pagination.total != null && `${pagination.total} ${resultLabel}${pagination.total > 1 ? "s" : ""} · `}
+                        Page {pagination.page}{pagination.last_page && ` sur ${pagination.last_page}`}
+                    </span>
                     <div className="flex gap-2">
-                        {pagination.page > 1 && <Link to={pageLink(pagination.page - 1)} className="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Précédent</Link>}
-                        {pagination.has_more && <Link to={pageLink(pagination.page + 1)} className="rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Suivant</Link>}
+                        {pagination.page > 1 && renderPageControl("Précédent", Math.min(pagination.page - 1, pagination.last_page ?? pagination.page))}
+                        {pagination.has_more && renderPageControl("Suivant", pagination.page + 1)}
                     </div>
                 </nav>
             )}
@@ -530,17 +900,23 @@ function ProductEntries({ tab, entries, pagination, pageLink, renderActions, cur
 }
 
 const managedPanels = {
+    prices: ProductPricesPanel,
     units: ProductUnitsPanel,
     images: ProductImagesPanel,
     barcodes: ProductBarcodesPanel,
     packagings: ProductPackagingsPanel,
+    stock: ProductStocksPanel,
+    inventories: ProductInventoriesPanel,
+    adjustments: ProductAdjustmentsPanel,
 };
 
 export function ProductManagerPage() {
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const productId = searchParams.get("product");
     const requestedTab = searchParams.get("tab");
-    const tab = tabs.some((item) => item.id === requestedTab) ? requestedTab : "prices";
+    const activeTab = requestedTab === "movements" ? "inventories" : requestedTab;
+    const tab = tabs.some((item) => item.id === activeTab) ? activeTab : "prices";
+    const isPriceHistory = tab === "price-history";
     const archived = tab === "barcodes" && searchParams.get("archived") === "1";
     const ManagedPanel = managedPanels[tab];
     const requestedPage = Number(searchParams.get("page"));
@@ -548,7 +924,11 @@ export function ProductManagerPage() {
     const [response, setResponse] = useState(null);
     const [notification, setNotification] = useState(null);
     const [revision, setRevision] = useState(0);
-    const requestKey = `${productId}:${tab}:${page}:${archived}:${revision}`;
+    const entryFilters = useMemo(() => {
+        const keys = isPriceHistory ? priceHistoryQueryKeys : tab === "prices" ? priceFilterKeys : [];
+        return Object.fromEntries(keys.map((key) => [key, searchParams.get(isPriceHistory ? `history_${key}` : key)]).filter(([, value]) => value));
+    }, [searchParams, tab, isPriceHistory]);
+    const requestKey = `${productId}:${tab}:${page}:${archived}:${revision}:${new URLSearchParams(entryFilters)}`;
     const details = response?.productId === productId ? response.data : null;
     const loaded = response?.requestKey === requestKey;
     const error = productId ? (loaded ? response.error : "") : "Aucun produit sélectionné.";
@@ -558,24 +938,52 @@ export function ProductManagerPage() {
         if (!productId) return;
 
         const controller = new AbortController();
-        axios.get("/api/admin/categories/products/manage", {
-            params: { product_encrypted_id: productId, tab, page, archived: archived ? 1 : undefined },
-            signal: controller.signal,
-        }).then(({ data }) => {
-            if (!controller.signal.aborted) setResponse({ data, requestKey, productId });
-        }).catch((requestError) => {
-            if (controller.signal.aborted) return;
+        function loadDetails() {
+            axios.get("/api/admin/categories/products/manage", {
+                params: { product_encrypted_id: productId, tab, page, archived: archived ? 1 : undefined, ...entryFilters },
+                signal: controller.signal,
+            }).then(({ data }) => {
+                if (!controller.signal.aborted) setResponse({ data, requestKey, productId });
+            }).catch((requestError) => {
+                if (controller.signal.aborted) return;
 
-            setResponse((previous) => ({
-                data: previous?.productId === productId ? previous.data : null,
-                error: requestErrorMessage(requestError, "Impossible de charger la fiche produit."),
-                requestKey,
-                productId,
-            }));
-        });
+                setResponse((previous) => ({
+                    data: previous?.productId === productId ? previous.data : null,
+                    error: requestErrorMessage(requestError, "Impossible de charger la fiche produit."),
+                    requestKey,
+                    productId,
+                }));
+            });
+        }
 
-        return () => controller.abort();
-    }, [productId, tab, page, archived, requestKey]);
+        const delay = isPriceHistory ? window.setTimeout(loadDetails, 250) : undefined;
+        if (delay === undefined) loadDetails();
+
+        return () => {
+            window.clearTimeout(delay);
+            controller.abort();
+        };
+    }, [productId, tab, page, archived, entryFilters, requestKey, isPriceHistory]);
+
+    function applyPriceFilters(nextFilters) {
+        const params = new URLSearchParams(searchParams);
+        for (const key of priceFilterKeys) {
+            if (nextFilters[key]) params.set(key, nextFilters[key]);
+            else params.delete(key);
+        }
+        params.delete("page");
+        setSearchParams(params);
+    }
+
+    function updatePriceHistoryQuery(changes, options) {
+        const params = new URLSearchParams(searchParams);
+        for (const [key, value] of Object.entries(changes)) {
+            if (value) params.set(`history_${key}`, value);
+            else params.delete(`history_${key}`);
+        }
+        params.delete("page");
+        setSearchParams(params, options);
+    }
 
     function tabLink(nextTab, nextPage = 1, showArchived = archived) {
         const params = new URLSearchParams(searchParams);
@@ -619,6 +1027,9 @@ export function ProductManagerPage() {
             {details && <ProductSummary key={productId} product={details.product} />}
             {!details && !error && <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Chargement du produit…</p>}
             {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+            {error && (!details || isPriceHistory) && Object.keys(entryFilters).length > 0 && (
+                <button type="button" onClick={() => isPriceHistory ? updatePriceHistoryQuery(Object.fromEntries(priceHistoryQueryKeys.map((key) => [key, ""]))) : applyPriceFilters({})} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Réinitialiser les filtres</button>
+            )}
             {details && (
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                     <nav aria-label="Gestion du produit" className="flex gap-1 overflow-x-auto border-b border-slate-200 px-2 sm:px-4">
@@ -629,8 +1040,17 @@ export function ProductManagerPage() {
                         ))}
                     </nav>
                     {notification?.tab === tab && notification.productId === productId && <p role="status" className="mx-4 mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 sm:mx-6">{notification.message}</p>}
-                    {!ManagedPanel && !loaded && <p role="status" className="p-6 text-sm text-slate-600">Chargement…</p>}
-                    {ManagedPanel ? (
+                    {!ManagedPanel && !isPriceHistory && !loaded && <p role="status" className="p-6 text-sm text-slate-600">Chargement…</p>}
+                    {isPriceHistory ? (
+                        <ProductPriceHistoryPanel
+                            key={productId}
+                            details={loaded && !error ? details : null}
+                            loading={!loaded}
+                            pageLink={(nextPage) => tabLink(tab, nextPage)}
+                            query={entryFilters}
+                            onChangeQuery={updatePriceHistoryQuery}
+                        />
+                    ) : ManagedPanel ? (
                         <ManagedPanel
                             key={`${productId}:${page}:${archived}`}
                             details={loaded && !error ? details : null}
@@ -641,12 +1061,13 @@ export function ProductManagerPage() {
                             pageLink={(nextPage) => tabLink(tab, nextPage)}
                             archived={archived}
                             archiveLink={tabLink(tab, 1, !archived)}
+                            priceFilters={entryFilters}
+                            filterWarehouses={details.price_filter_warehouse_options ?? []}
+                            onApplyPriceFilters={applyPriceFilters}
                         />
-                    ) : loaded && !error && (tab === "prices" ? (
-                        <ProductPricesForm product={details.product} productId={productId} currency={details.currency} onSaved={refreshAfterSave} />
-                    ) : (
+                    ) : loaded && !error && (
                         <ProductEntries tab={tab} entries={details.entries} pagination={details.pagination} pageLink={(nextPage) => tabLink(tab, nextPage)} />
-                    ))}
+                    )}
                 </div>
             )}
         </section>

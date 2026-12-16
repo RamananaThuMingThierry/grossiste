@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\StockMovementType;
 use App\Interfaces\CategoryManagementInterface;
 use App\Models\Brand;
 use App\Models\Category;
@@ -9,7 +10,11 @@ use App\Models\Packaging;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductUnit;
+use App\Models\Stock;
 use App\Models\Unit;
+use App\Models\User;
+use App\Models\Warehouse;
+use Brick\Math\BigDecimal;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -19,6 +24,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Throwable;
 
 class CategoryManagementService
@@ -75,6 +81,78 @@ class CategoryManagementService
             ->all();
     }
 
+    /** @return list<array{encrypted_id: string, code: string, name: string, is_base: bool}> */
+    public function productPriceUnitOptions(Product $product): array
+    {
+        return $this->categoryRepository->productAssignmentUnitOptions($product)
+            ->filter(fn (ProductUnit $unit): bool => $unit->is_active)
+            ->map(fn (ProductUnit $unit): array => $unit->only(['encrypted_id', 'code', 'name', 'is_base']))
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array{encrypted_id: string, code: string, name: string, is_main: bool}> */
+    public function productWarehouseOptions(): array
+    {
+        return $this->categoryRepository->activeProductWarehouses()
+            ->map(fn (Warehouse $warehouse): array => $warehouse->only(['encrypted_id', 'code', 'name', 'is_main']))
+            ->all();
+    }
+
+    /** @return list<array{code: string, name: string}> */
+    public function productPriceFilterWarehouseOptions(Product $product): array
+    {
+        return $this->categoryRepository->productPriceFilterWarehouseOptions($product)
+            ->map(fn (Warehouse $warehouse): array => $warehouse->only(['code', 'name']))
+            ->all();
+    }
+
+    /** @return list<array{encrypted_id: string, code: string, name: string}> */
+    public function productStockWarehouseOptions(Product $product): array
+    {
+        if (! $product->track_stock) {
+            return [];
+        }
+
+        return $this->categoryRepository->productStockWarehouseOptions($product)
+            ->map(fn (Warehouse $warehouse): array => $warehouse->only(['encrypted_id', 'code', 'name']))
+            ->all();
+    }
+
+    /** @return list<array{encrypted_id: string, code: string, name: string, available_quantity: string}> */
+    public function productAdjustmentWarehouseOptions(Product $product): array
+    {
+        if (! $product->track_stock) {
+            return [];
+        }
+
+        return $this->categoryRepository->productAdjustmentWarehouses($product)
+            ->map(fn (Warehouse $warehouse): array => [
+                ...$warehouse->only(['encrypted_id', 'code', 'name']),
+                'available_quantity' => $warehouse->available_quantity ?? '0.000000',
+            ])
+            ->all();
+    }
+
+    /** @return array{history_unit_options: list<array{code: string, name: string}>, history_user_options: list<array{encrypted_id: string, name: string, matricule: string}>} */
+    public function productPriceHistoryFilterOptions(Product $product, ?string $selectedUser): array
+    {
+        $selectedUserId = $this->decryptId($selectedUser, 'user_encrypted_id');
+
+        return [
+            'history_unit_options' => $this->categoryRepository->productPriceHistoryFilterUnits($product)
+                ->map(fn (ProductUnit $unit): array => $unit->only(['code', 'name']))
+                ->all(),
+            'history_user_options' => $this->categoryRepository->productPriceHistoryFilterUsers($product)
+                ->map(fn (User $user): array => [
+                    'encrypted_id' => $user->id === $selectedUserId ? $selectedUser : $user->encrypted_id,
+                    'name' => $user->name,
+                    'matricule' => $user->matricule,
+                ])
+                ->all(),
+        ];
+    }
+
     /** @return list<array{encrypted_id: string, code: string, name: string}> */
     public function availableProductPackagingOptions(Product $product): array
     {
@@ -107,18 +185,29 @@ class CategoryManagementService
         return $this->categoryRepository->managedProductById($productId);
     }
 
-    public function managedProductEntries(Product $product, string $tab, int $page, bool $archived = false): ?Paginator
+    /** @param array{warehouse_code?: string|null, status?: string|null, date_from?: string|null, date_to?: string|null, search?: string|null, unit_code?: string|null, user_encrypted_id?: string|null, stock_encrypted_id?: string|null, per_page?: int|numeric-string|null} $filters */
+    public function managedProductEntries(Product $product, string $tab, int $page, bool $archived = false, array $filters = []): ?Paginator
     {
-        $price = $product->baseProductUnit?->price;
-
         return match ($tab) {
+            'prices' => $this->categoryRepository->productPrices($product, $page, $filters),
             'units' => $this->categoryRepository->productUnits($product, $page),
             'images' => $this->categoryRepository->productImages($product, $page),
             'barcodes' => $this->categoryRepository->productBarcodes($product, $page, $archived),
             'packagings' => $this->categoryRepository->productPackagings($product, $page),
             'stock' => $this->categoryRepository->productStocks($product->id, $page),
-            'movements' => $this->categoryRepository->productMovements($product->id, $page),
-            'price-history' => $price ? $this->categoryRepository->productPriceHistory($price, $page) : null,
+            'inventories' => $this->categoryRepository->productStockInventories($product, $page),
+            'adjustments' => $this->categoryRepository->productStockAdjustments($product, $page),
+            'movements' => $this->categoryRepository->productMovements(
+                $product->id,
+                $page,
+                $this->decryptId($filters['stock_encrypted_id'] ?? null, 'stock_encrypted_id'),
+                isset($filters['per_page']) ? (int) $filters['per_page'] : null,
+                $filters['search'] ?? null,
+            ),
+            'price-history' => $this->categoryRepository->productPriceHistory($product, $page, (int) ($filters['per_page'] ?? 10), [
+                ...$filters,
+                'user_id' => $this->decryptId($filters['user_encrypted_id'] ?? null, 'user_encrypted_id'),
+            ]),
             default => null,
         };
     }
@@ -152,6 +241,14 @@ class CategoryManagementService
             $attributes['brand_id'] = $brandId;
         }
 
+        $prices = [
+            'purchase_price' => $data['purchase_price'] ?? null,
+            'reference_price' => $data['reference_price'] ?? null,
+        ];
+        $warehouseId = $productId === null && ($prices['purchase_price'] !== null || $prices['reference_price'] !== null)
+            ? $this->resolvePriceWarehouse($data['warehouse_encrypted_id'] ?? null)
+            : null;
+
         $slug = $data['slug'] ?? null;
         if ($slug === null) {
             $slugPrefix = Str::limit(Str::slug($data['name']) ?: 'produit', 228, '');
@@ -171,10 +268,7 @@ class CategoryManagementService
         $previousImage = null;
         try {
             if ($productId === null) {
-                $this->categoryRepository->createProduct($attributes, [
-                    'purchase_price' => $data['purchase_price'] ?? null,
-                    'reference_price' => $data['reference_price'] ?? null,
-                ]);
+                $this->categoryRepository->createProduct($attributes, $prices, $warehouseId);
             } else {
                 $previousImage = $this->categoryRepository->updateProduct($productId, $attributes);
             }
@@ -199,14 +293,144 @@ class CategoryManagementService
         }
     }
 
-    /** @param array{product_encrypted_id: string, purchase_price: string|int|float|null, reference_price: string|int|float|null, reason?: ?string} $data */
-    public function updateProductPrices(array $data, int $userId): void
+    /**
+     * @param array{
+     *     product_encrypted_id: string, product_price_encrypted_id?: ?string, product_unit_encrypted_id?: ?string,
+     *     warehouse_encrypted_id?: ?string, purchase_price: string|int|float|null, reference_price: string|int|float|null,
+     *     is_active?: bool|string|int, reason?: ?string
+     * } $data
+     */
+    public function updateProductPrices(array $data, int $userId, bool $creating = false): void
     {
         $productId = $this->decryptId($data['product_encrypted_id'], 'product_encrypted_id');
-        $this->categoryRepository->updateProductPrices($productId, [
+        $priceId = $this->decryptId($data['product_price_encrypted_id'] ?? null, 'product_price_encrypted_id');
+        $unitId = $this->decryptId($data['product_unit_encrypted_id'] ?? null, 'product_unit_encrypted_id');
+        $warehouseEncryptedId = $data['warehouse_encrypted_id'] ?? null;
+        $prices = [
             'purchase_price' => $data['purchase_price'],
             'reference_price' => $data['reference_price'],
-        ], $userId, $data['reason'] ?? null);
+        ];
+        $isActive = isset($data['is_active']) ? (bool) $data['is_active'] : null;
+        $reason = $data['reason'] ?? null;
+        if ($creating && $prices['purchase_price'] === null && $prices['reference_price'] === null) {
+            throw ValidationException::withMessages(['purchase_price' => 'Renseignez au moins un prix.']);
+        }
+
+        $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($priceId, $unitId, $warehouseEncryptedId, $prices, $userId, $reason, $isActive, $creating): void {
+            if ($priceId !== null) {
+                $price = $this->categoryRepository->productPriceById($product, $priceId);
+            } else {
+                $warehouseId = $this->resolvePriceWarehouse($warehouseEncryptedId);
+                $unit = $unitId === null
+                    ? $this->categoryRepository->ensureBaseProductUnit($product)
+                    : $this->categoryRepository->productUnitById($product, $unitId);
+
+                $price = $this->categoryRepository->productPriceForWarehouse($unit, $warehouseId);
+                if ($creating && $price->exists) {
+                    throw ValidationException::withMessages(['warehouse_encrypted_id' => 'Un tarif existe déjà pour cette unité et cet entrepôt.']);
+                }
+                if (! $price->exists && ! $unit->is_active) {
+                    throw ValidationException::withMessages(['product_unit_encrypted_id' => 'Sélectionnez une unité active.']);
+                }
+            }
+
+            $this->categoryRepository->saveProductPrice($price, $prices, $userId, $reason, $isActive);
+        });
+    }
+
+    /**
+     * @param array{
+     *     product_encrypted_id: string, warehouse_encrypted_id?: string, stock_encrypted_id?: string,
+     *     stock_version?: string, quantity: numeric, damaged_quantity: numeric, minimum_quantity: numeric,
+     *     maximum_quantity?: numeric|null, reason?: string|null
+     * } $data
+     */
+    public function saveProductStock(array $data, int $userId): void
+    {
+        $productId = $this->decryptId($data['product_encrypted_id'], 'product_encrypted_id');
+        $stockId = $this->decryptId($data['stock_encrypted_id'] ?? null, 'stock_encrypted_id');
+        $warehouseId = $this->decryptId($data['warehouse_encrypted_id'] ?? null, 'warehouse_encrypted_id');
+
+        $this->categoryRepository->withLockedProduct($productId, function (Product $product) use ($data, $stockId, $warehouseId, $userId): void {
+            if (! $product->track_stock) {
+                throw ValidationException::withMessages(['product_encrypted_id' => 'Le suivi du stock est désactivé pour ce produit.']);
+            }
+
+            $stock = $stockId === null
+                ? $this->categoryRepository->productStockForWarehouse($product, $warehouseId)
+                : $this->categoryRepository->productStockById($product, $stockId);
+
+            if (! $this->categoryRepository->stockWarehouseIsActive($stock->warehouse_id)) {
+                throw ValidationException::withMessages(['warehouse_encrypted_id' => 'Sélectionnez un entrepôt actif.']);
+            }
+
+            if ($stockId === null && $stock->exists) {
+                throw ValidationException::withMessages(['warehouse_encrypted_id' => 'Le stock de ce produit est déjà initialisé dans cet entrepôt.']);
+            }
+
+            $this->applyProductStockChanges($stock, $data, $userId);
+        });
+    }
+
+    /**
+     * @param array{
+     *     stock_version?: string, quantity: numeric, damaged_quantity: numeric, minimum_quantity: numeric,
+     *     maximum_quantity?: numeric|null, reason?: string|null
+     * } $data
+     */
+    private function applyProductStockChanges(Stock $stock, array $data, int $userId): void
+    {
+        $currentVersion = $stock->version();
+        $quantityBefore = $stock->quantity ?? '0.000000';
+        $damagedBefore = $stock->damaged_quantity ?? '0.000000';
+        $stock->fill([
+            'quantity' => $data['quantity'],
+            'damaged_quantity' => $data['damaged_quantity'],
+            'minimum_quantity' => $data['minimum_quantity'],
+            'maximum_quantity' => $data['maximum_quantity'] ?? null,
+        ]);
+
+        if ($stock->exists && ! $stock->isDirty()) {
+            return;
+        }
+
+        if ($stock->exists && $currentVersion !== $data['stock_version']) {
+            throw new ConflictHttpException('Ce stock a été modifié depuis l’ouverture du formulaire. Actualisez les données avant de réessayer.');
+        }
+
+        $damagedChanged = $damagedBefore !== $stock->damaged_quantity;
+        $movement = null;
+        if (! $stock->exists || $quantityBefore !== $stock->quantity || $damagedChanged) {
+            $reason = $data['reason'] ?? null;
+            if ($stock->exists && $reason === null) {
+                throw ValidationException::withMessages(['reason' => 'Indiquez le motif de la correction de stock.']);
+            }
+
+            $stock->last_movement_at = now();
+            $movement = [
+                'type' => $stock->exists ? StockMovementType::CORRECTION->value : StockMovementType::OPENING_BALANCE->value,
+                'quantity_delta' => (string) BigDecimal::of($stock->quantity)->minus($quantityBefore),
+                'quantity_before' => $quantityBefore,
+                'quantity_after' => $stock->quantity,
+                'reason' => $reason ?? 'Initialisation du stock.',
+                'notes' => $damagedChanged ? "Quantité endommagée de {$damagedBefore} à {$stock->damaged_quantity}." : null,
+                'created_by' => $userId,
+                'occurred_at' => $stock->last_movement_at,
+            ];
+        }
+
+        $this->categoryRepository->saveProductStock($stock, $movement);
+    }
+
+    private function resolvePriceWarehouse(?string $encryptedId): int
+    {
+        $warehouseId = $this->decryptId($encryptedId, 'warehouse_encrypted_id');
+        $warehouse = $this->categoryRepository->availablePriceWarehouse($warehouseId);
+        if ($warehouse === null) {
+            throw ValidationException::withMessages(['warehouse_encrypted_id' => 'Sélectionnez un entrepôt actif pour ces prix.']);
+        }
+
+        return $warehouse->id;
     }
 
     public function deleteProduct(string $encryptedId): void

@@ -28,6 +28,7 @@ class SaveCategoryProductRequest extends FormRequest
             ...($creating ? [
                 'category_encrypted_id' => ['required', 'string', 'max:500'],
                 'base_unit_encrypted_id' => ['required', 'string', 'max:500'],
+                'warehouse_encrypted_id' => ['nullable', 'string', 'max:500'],
                 ...UpdateProductPricesRequest::priceRules(),
             ] : [
                 'product_encrypted_id' => ['required', 'string', 'max:500'],

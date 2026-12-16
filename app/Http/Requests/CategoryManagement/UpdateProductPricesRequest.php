@@ -16,6 +16,10 @@ class UpdateProductPricesRequest extends FormRequest
     {
         return [
             'product_encrypted_id' => ['required', 'string', 'max:500'],
+            'product_price_encrypted_id' => [$this->isMethod('POST') ? 'prohibited' : 'nullable', 'string', 'max:500'],
+            'product_unit_encrypted_id' => ['nullable', 'string', 'max:500'],
+            'warehouse_encrypted_id' => [$this->isMethod('POST') ? 'required' : 'nullable', 'string', 'max:500'],
+            'is_active' => ['sometimes', 'boolean'],
             'reason' => ['nullable', 'string', 'max:1000'],
             ...array_map(static fn (array $rules): array => ['present', ...$rules], self::priceRules()),
         ];
