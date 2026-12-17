@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Enums\ProductPriceType;
+use App\Enums\StockInventoryType;
 use App\Interfaces\CategoryManagementInterface;
 use App\Models\Brand;
 use App\Models\Category;
@@ -60,26 +61,55 @@ class CategoryManagementRepository implements CategoryManagementInterface
 
     public function paginateCatalogueProducts(array $filters, int $perPage): LengthAwarePaginator
     {
+        return $this->catalogueProductsQuery($filters)->paginate($perPage);
+    }
+
+    public function paginateProductStockCatalogue(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->catalogueProductsQuery($filters)
+            ->leftJoin('stocks', 'stocks.product_id', '=', 'products.id')
+            ->leftJoin('warehouses', 'warehouses.id', '=', 'stocks.warehouse_id')
+            ->addSelect('products.base_unit_id', 'stocks.quantity as stock_quantity', 'warehouses.code as stock_warehouse_code', 'warehouses.name as stock_warehouse_name')
+            ->with('baseUnit:id,name,symbol')
+            ->withCasts(['stock_quantity' => 'decimal:6'])
+            ->when(isset($filters['warehouse_code']), fn (Builder $query): Builder => $query->where('warehouses.code', $filters['warehouse_code']))
+            ->when(isset($filters['category_code']), fn (Builder $query): Builder => $query->whereHas('category', fn (Builder $category): Builder => $category->where('code', $filters['category_code'])))
+            ->orderBy('warehouses.name')
+            ->orderBy('stocks.id')
+            ->paginate($perPage);
+    }
+
+    /** @param array{search?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string} $filters */
+    private function catalogueProductsQuery(array $filters): Builder
+    {
         return Product::query()
-            ->select('id', 'category_id', 'code', 'name', 'image', 'is_active', 'created_at')
+            ->select('products.id', 'products.category_id', 'products.code', 'products.name', 'products.image', 'products.is_active', 'products.created_at')
             ->with(['category:id,name,parent_id', 'category.parent:id,name', 'primaryImage:id,product_id,path,disk,alt_text'])
-            ->when(isset($filters['status']), fn (Builder $query): Builder => $query->where('is_active', $filters['status'] === 'active'))
-            ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('created_at', '>=', $filters['date_from']))
-            ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('created_at', '<=', $filters['date_to']))
+            ->when(isset($filters['status']), fn (Builder $query): Builder => $query->where('products.is_active', $filters['status'] === 'active'))
+            ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('products.created_at', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('products.created_at', '<=', $filters['date_to']))
             ->when(isset($filters['search']), function (Builder $query) use ($filters): void {
                 $pattern = '%'.$filters['search'].'%';
 
                 $query->where(fn (Builder $query): Builder => $query
-                    ->whereLike('code', $pattern)
-                    ->orWhereLike('name', $pattern)
+                    ->whereLike('products.code', $pattern)
+                    ->orWhereLike('products.name', $pattern)
                     ->orWhereHas('category', fn (Builder $category): Builder => $category
                         ->whereLike('name', $pattern)
                         ->orWhereLike('code', $pattern)
                         ->orWhereHas('parent', fn (Builder $parent): Builder => $parent->whereLike('name', $pattern)->orWhereLike('code', $pattern))));
             })
-            ->orderBy('name')
-            ->orderBy('id')
-            ->paginate($perPage);
+            ->orderBy('products.name')
+            ->orderBy('products.id');
+    }
+
+    public function productStockFilterOptions(): array
+    {
+        return [
+            'warehouses' => $this->stockWarehouseFilterOptions(),
+            'categories' => Category::withTrashed()->orderBy('name')->orderBy('code')->get(['code', 'name'])
+                ->map(fn (Category $category): array => $category->only(['code', 'name']))->all(),
+        ];
     }
 
     public function productCatalogueSummary(): array
@@ -474,11 +504,43 @@ class CategoryManagementRepository implements CategoryManagementInterface
 
     public function productStockInventories(Product $product, int $page): Paginator
     {
-        return StockInventoryItem::query()->where('product_id', $product->id)
-            ->with(['inventory' => fn (BelongsTo $inventory): BelongsTo => $inventory
-                ->withCount('items')->with('warehouse:id,code,name,is_active,deleted_at')])
+        return $this->stockInventoryItemsQuery()->where('product_id', $product->id)
             ->latest('id')
             ->simplePaginate(15, ['*'], 'page', $page);
+    }
+
+    public function paginateStockInventories(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return StockInventory::query()
+            ->with('warehouse:id,code,name,is_active,deleted_at')
+            ->when(isset($filters['warehouse_code']), fn (Builder $query): Builder => $query->whereIn(
+                'warehouse_id',
+                Warehouse::withTrashed()->select('id')->where('code', $filters['warehouse_code']),
+            ))
+            ->when(isset($filters['status']), fn (Builder $query): Builder => $query->where('status', $filters['status']))
+            ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('inventory_date', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('inventory_date', '<=', $filters['date_to']))
+            ->when(isset($filters['search']), function (Builder $query) use ($filters): void {
+                $pattern = '%'.$filters['search'].'%';
+
+                $query->where(fn (Builder $query): Builder => $query
+                    ->whereLike('reference', $pattern)
+                    ->orWhereLike('name', $pattern)
+                    ->orWhereHas('items.product', fn (Builder $product): Builder => $product
+                        ->whereLike('name', $pattern)
+                        ->orWhereLike('code', $pattern)));
+            })
+            ->latest('inventory_date')
+            ->latest('id')
+            ->paginate($perPage);
+    }
+
+    /** @return Builder<StockInventoryItem> */
+    private function stockInventoryItemsQuery(): Builder
+    {
+        return StockInventoryItem::query()
+            ->with(['inventory' => fn (BelongsTo $inventory): BelongsTo => $inventory
+                ->withCount('items')->with('warehouse:id,code,name,is_active,deleted_at')]);
     }
 
     public function productStockInventoryItem(Product $product, int $inventoryId): StockInventoryItem
@@ -506,6 +568,69 @@ class CategoryManagementRepository implements CategoryManagementInterface
     {
         $item->inventory->save();
         $item->save();
+    }
+
+    public function withLockedTrackedProducts(Closure $operation): StockInventory
+    {
+        return DB::transaction(fn (): StockInventory => $operation(
+            Product::query()->where('track_stock', true)->orderBy('id')->lockForUpdate()->get(['id']),
+        ), 3);
+    }
+
+    public function withLockedFullStockInventory(int $inventoryId, Closure $operation): StockInventory
+    {
+        return DB::transaction(function () use ($inventoryId, $operation): StockInventory {
+            Product::withTrashed()->whereIn('id', StockInventoryItem::query()
+                ->where('stock_inventory_id', $inventoryId)->select('product_id'))
+                ->orderBy('id')->lockForUpdate()->get(['id']);
+
+            $inventory = StockInventory::query()->where('type', StockInventoryType::FULL->value)
+                ->lockForUpdate()->findOrFail($inventoryId);
+
+            return $operation($this->loadInventoryContents($inventory));
+        }, 3);
+    }
+
+    public function stockInventory(int $inventoryId, ?StockInventoryType $type = null): StockInventory
+    {
+        return $this->loadInventoryContents(StockInventory::query()
+            ->when($type, fn (Builder $query, StockInventoryType $inventoryType): Builder => $query->where('type', $inventoryType->value))
+            ->findOrFail($inventoryId));
+    }
+
+    public function inventoryStocks(int $warehouseId, array $productIds): Collection
+    {
+        return Stock::query()->where('warehouse_id', $warehouseId)->whereIntegerInRaw('product_id', $productIds)
+            ->orderBy('product_id')->lockForUpdate()->get()->keyBy('product_id');
+    }
+
+    public function createFullStockInventory(array $inventoryAttributes, array $items): StockInventory
+    {
+        $inventory = StockInventory::query()->create($inventoryAttributes);
+        $inventory->items()->createMany($items);
+
+        return $this->loadInventoryContents($inventory);
+    }
+
+    public function saveFullStockInventory(StockInventory $inventory): void
+    {
+        $inventory->save();
+
+        foreach ($inventory->items as $item) {
+            if ($item->isDirty()) {
+                $item->save();
+            }
+        }
+    }
+
+    private function loadInventoryContents(StockInventory $inventory): StockInventory
+    {
+        return $inventory->load([
+            'warehouse:id,code,name,is_active,deleted_at',
+            'items' => fn (HasMany $items): HasMany => $items->orderBy('product_id'),
+            'items.product:id,base_unit_id,code,name,track_stock,deleted_at',
+            'items.product.baseUnit:id,name',
+        ]);
     }
 
     public function productStockAdjustments(Product $product, int $page): Paginator
@@ -557,7 +682,7 @@ class CategoryManagementRepository implements CategoryManagementInterface
 
     public function productMovements(int $productId, int $page, ?int $stockId = null, ?int $perPage = null, ?string $search = null): Paginator
     {
-        $query = StockMovement::query()
+        $query = $this->stockMovementsQuery()
             ->whereHas('stock', fn (Builder $query) => $query->where('product_id', $productId))
             ->when($stockId !== null, fn (Builder $query): Builder => $query->where('stock_id', $stockId))
             ->when($search !== null, function (Builder $query) use ($search): void {
@@ -566,14 +691,56 @@ class CategoryManagementRepository implements CategoryManagementInterface
                 $query->where(fn (Builder $query): Builder => $query->whereLike('reference', $pattern)
                     ->orWhereLike('reason', $pattern)
                     ->orWhereLike('notes', $pattern));
-            })
-            ->with('stock.warehouse:id,code,name')
-            ->latest('occurred_at')
-            ->latest('id');
+            });
 
         return $perPage === null
             ? $query->simplePaginate(15, ['*'], 'page', $page)
             : $query->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function paginateStockMovements(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->stockMovementsQuery()
+            ->with(['stock.product:id,code,name,deleted_at', 'createdBy:id,name'])
+            ->when(isset($filters['warehouse_code']), fn (Builder $query): Builder => $query->whereHas(
+                'stock.warehouse',
+                fn (Builder $warehouse): Builder => $warehouse->where('code', $filters['warehouse_code']),
+            ))
+            ->when(isset($filters['user_id']), fn (Builder $query): Builder => $query->where('created_by', $filters['user_id']))
+            ->when(isset($filters['type']), fn (Builder $query): Builder => $query->where('type', $filters['type']))
+            ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('occurred_at', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('occurred_at', '<=', $filters['date_to']))
+            ->when(isset($filters['search']), function (Builder $query) use ($filters): void {
+                $pattern = '%'.$filters['search'].'%';
+
+                $query->where(fn (Builder $query): Builder => $query->whereLike('reference', $pattern)
+                    ->orWhereHas('stock.product', fn (Builder $product): Builder => $product
+                        ->whereLike('name', $pattern)
+                        ->orWhereLike('code', $pattern)));
+            })
+            ->paginate($perPage);
+    }
+
+    public function stockWarehouseFilterOptions(): array
+    {
+        return Warehouse::withTrashed()->orderBy('name')->orderBy('code')->get(['code', 'name'])
+            ->map(fn (Warehouse $warehouse): array => $warehouse->only(['code', 'name']))->all();
+    }
+
+    public function stockMovementFilterUsers(): Collection
+    {
+        return User::withTrashed()
+            ->whereIn('id', StockMovement::query()->select('created_by'))
+            ->orderBy('name')->orderBy('matricule')
+            ->get(['id', 'matricule', 'name']);
+    }
+
+    private function stockMovementsQuery(): Builder
+    {
+        return StockMovement::query()
+            ->with('stock.warehouse:id,code,name')
+            ->latest('occurred_at')
+            ->latest('id');
     }
 
     public function productPrices(Product $product, int $page, array $filters = []): Paginator

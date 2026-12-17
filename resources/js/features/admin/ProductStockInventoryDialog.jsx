@@ -23,7 +23,7 @@ export function StockOperationStatus({ status, label }) {
     return <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${statusClasses[status]}`}>{label}</span>;
 }
 
-function CreateInventoryForm({ warehouses, saving, onSubmit }) {
+export function CreateInventoryForm({ warehouses, saving, onSubmit, submitLabel = "Créer l’inventaire" }) {
     return (
         <form onSubmit={onSubmit}>
             <fieldset disabled={saving} className="space-y-4">
@@ -49,7 +49,7 @@ function CreateInventoryForm({ warehouses, saving, onSubmit }) {
                     <textarea name="notes" rows={2} maxLength={10000} className={fieldClass} />
                 </label>
                 <div className="flex justify-end border-t border-slate-100 pt-4">
-                    <button type="submit" className={primaryClass}>{saving ? "Création…" : "Créer l’inventaire"}</button>
+                    <button type="submit" disabled={!warehouses.length} className={primaryClass}>{saving ? "Création…" : submitLabel}</button>
                 </div>
             </fieldset>
         </form>
@@ -112,14 +112,14 @@ function InventoryCountForm({ inventory, saving, onSubmit }) {
     );
 }
 
-export function ProductStockInventoryDialog({ initialInventory, warehouses, trackingEnabled, product, productId, onClose, onSaved }) {
+export function ProductStockInventoryDialog({ initialInventory, warehouses = [], trackingEnabled, product, productId, onClose, onSaved }) {
     const dialogRef = useRef(null);
     const [inventory, setInventory] = useState(initialInventory);
     const [saving, setSaving] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [error, setError] = useState("");
     const [message, setMessage] = useState("");
-    const canCancel = inventory?.single_product && ["DRAFT", "IN_PROGRESS", "PENDING_VALIDATION"].includes(inventory.status);
+    const canCancel = Boolean(productId) && inventory?.single_product && inventory.type !== "FULL" && ["DRAFT", "IN_PROGRESS", "PENDING_VALIDATION"].includes(inventory.status);
     const canCount = canCancel && trackingEnabled && inventory.warehouse_available;
     const editingCount = canCount && inventory.status === "IN_PROGRESS" && !cancelling;
 
@@ -194,7 +194,8 @@ export function ProductStockInventoryDialog({ initialInventory, warehouses, trac
                             {!editingCount && inventory.count_notes && <p className="whitespace-pre-wrap break-words text-sm text-slate-700">Notes de comptage · {inventory.count_notes}</p>}
                         </section>
                         {inventory.cancellation_reason && <p className="whitespace-pre-wrap break-words text-sm text-slate-700">Motif d’annulation · {inventory.cancellation_reason}</p>}
-                        {!inventory.single_product && <p className="text-sm text-slate-600">Inventaire portant sur plusieurs produits.</p>}
+                        {inventory.type === "FULL" && <p className="text-sm text-slate-600">Ouvrez cet inventaire depuis la liste des inventaires pour gérer son comptage complet.</p>}
+                        {inventory.type !== "FULL" && !inventory.single_product && <p className="text-sm text-slate-600">Inventaire portant sur plusieurs produits.</p>}
                         {canCancel && !canCount && <p className="text-sm text-slate-600">{trackingEnabled ? "Cet entrepôt est indisponible pour le comptage." : "Le suivi de stock est désactivé pour ce produit."}</p>}
                         {cancelling ? (
                             <form onSubmit={(event) => {

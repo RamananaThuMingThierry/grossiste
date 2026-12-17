@@ -12,4 +12,16 @@ enum StockMovementType: string
     case DAMAGE = 'DAMAGE';
     case LOSS = 'LOSS';
     case CORRECTION = 'CORRECTION';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::OPENING_BALANCE => 'Stock initial',
+            self::INVENTORY_GAIN => 'Gain d’inventaire',
+            self::INVENTORY_LOSS => 'Perte d’inventaire',
+            self::DAMAGE => 'Détérioration',
+            self::LOSS => 'Perte',
+            self::CORRECTION => 'Correction',
+        };
+    }
 }

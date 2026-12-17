@@ -8,9 +8,11 @@ use App\Enums\StockMovementType;
 use App\Interfaces\CategoryManagementInterface;
 use App\Models\Product;
 use App\Models\Stock;
+use App\Models\StockInventory;
 use App\Models\StockInventoryItem;
 use Brick\Math\BigDecimal;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -43,6 +45,75 @@ class ProductStockInventoryService
         });
     }
 
+    /** @param array{warehouse_encrypted_id: string, inventory_date: string, name?: ?string, notes?: ?string} $data */
+    public function createFull(array $data, int $actorId): StockInventory
+    {
+        $warehouseId = $this->decryptId($data['warehouse_encrypted_id'], 'warehouse_encrypted_id');
+
+        return $this->repository->withLockedTrackedProducts(function (Collection $products) use ($data, $warehouseId, $actorId): StockInventory {
+            $this->ensureWarehouseCanBeCounted($warehouseId);
+
+            if ($products->isEmpty()) {
+                throw ValidationException::withMessages(['products' => 'Aucun produit avec un suivi de stock actif.']);
+            }
+
+            $stocks = $this->repository->inventoryStocks($warehouseId, $products->pluck('id')->all());
+            $items = $products->map(fn (Product $product): array => [
+                'product_id' => $product->id,
+                ...$this->snapshot($stocks->get($product->id)),
+            ])->all();
+
+            return $this->repository->createFullStockInventory([
+                'reference' => 'INV-'.Str::ulid(),
+                'warehouse_id' => $warehouseId,
+                'name' => $data['name'] ?? null,
+                'type' => StockInventoryType::FULL->value,
+                'status' => StockInventoryStatus::IN_PROGRESS,
+                'inventory_date' => $data['inventory_date'],
+                'started_at' => now(),
+                'created_by' => $actorId,
+                'notes' => $data['notes'] ?? null,
+            ], $items);
+        });
+    }
+
+    public function inventoryDetails(string $inventoryEncryptedId, ?StockInventoryType $type = null): StockInventory
+    {
+        return $this->repository->stockInventory($this->decryptId($inventoryEncryptedId, 'inventory_encrypted_id'), $type);
+    }
+
+    /**
+     * @param  array{inventory_encrypted_id: string, action: string, counts?: list<array{id: int, counted_quantity: numeric, damaged_quantity: numeric, notes?: ?string}>, cancellation_reason?: string}  $data
+     */
+    public function updateFull(array $data, int $actorId): StockInventory
+    {
+        $inventoryId = $this->decryptId($data['inventory_encrypted_id'], 'inventory_encrypted_id');
+
+        return $this->repository->withLockedFullStockInventory($inventoryId, function (StockInventory $inventory) use ($data, $actorId): StockInventory {
+            $action = $data['action'];
+            if (($action === 'validate' && $inventory->status === StockInventoryStatus::VALIDATED)
+                || ($action === 'cancel' && $inventory->status === StockInventoryStatus::CANCELLED)) {
+                return $inventory;
+            }
+
+            if ($action === 'cancel') {
+                $this->cancel($inventory, $data['cancellation_reason'], $actorId);
+            } else {
+                $this->ensureWarehouseCanBeCounted($inventory->warehouse_id);
+
+                match ($action) {
+                    'start', 'recount' => $this->startFullCount($inventory, $action === 'recount'),
+                    'count', 'submit' => $this->saveFullCount($inventory, $data['counts'] ?? [], $actorId, $action === 'submit'),
+                    'validate' => $this->validateFullCount($inventory, $actorId),
+                };
+            }
+
+            $this->repository->saveFullStockInventory($inventory);
+
+            return $inventory;
+        });
+    }
+
     /**
      * @param array{
      *     product_encrypted_id: string, inventory_encrypted_id: string, action: string,
@@ -59,8 +130,8 @@ class ProductStockInventoryService
             $inventory = $item->inventory;
             $action = $data['action'];
 
-            if ((int) $inventory->items_count !== 1) {
-                throw ValidationException::withMessages(['inventory_encrypted_id' => 'Cet inventaire regroupe plusieurs produits et doit être géré dans son ensemble.']);
+            if ($inventory->type === StockInventoryType::FULL->value || (int) $inventory->items_count !== 1) {
+                throw ValidationException::withMessages(['inventory_encrypted_id' => 'Ouvrez cet inventaire depuis la liste des inventaires pour le gérer dans son ensemble.']);
             }
 
             if (($action === 'validate' && $inventory->status === StockInventoryStatus::VALIDATED)
@@ -76,7 +147,7 @@ class ProductStockInventoryService
                 'start', 'recount' => $this->startCount($item, $product, $action === 'recount'),
                 'count', 'submit' => $this->saveCount($item, $data, $actorId),
                 'validate' => $this->validateCount($item, $product, $actorId),
-                'cancel' => $this->cancel($item, $data['cancellation_reason'], $actorId),
+                'cancel' => $this->cancel($inventory, $data['cancellation_reason'], $actorId),
             };
 
             $this->repository->saveProductStockInventory($item);
@@ -85,12 +156,79 @@ class ProductStockInventoryService
         });
     }
 
+    private function startFullCount(StockInventory $inventory, bool $recount): void
+    {
+        $this->requireStatus($inventory, $recount ? StockInventoryStatus::PENDING_VALIDATION : StockInventoryStatus::DRAFT);
+        $stocks = $this->repository->inventoryStocks($inventory->warehouse_id, $inventory->items->pluck('product_id')->all());
+
+        foreach ($inventory->items as $item) {
+            $this->resetCount($item, $stocks->get($item->product_id));
+        }
+
+        $this->markCountStarted($inventory);
+    }
+
+    /** @param list<array{id: int, counted_quantity: numeric, damaged_quantity: numeric, notes?: ?string}> $counts */
+    private function saveFullCount(StockInventory $inventory, array $counts, int $actorId, bool $submit): void
+    {
+        $this->requireStatus($inventory, StockInventoryStatus::IN_PROGRESS);
+        $items = $inventory->items->keyBy('id');
+
+        foreach ($counts as $count) {
+            $item = $items->get($count['id']);
+            if ($item === null) {
+                throw ValidationException::withMessages(['counts' => 'Une ligne de comptage ne fait pas partie de cet inventaire.']);
+            }
+
+            $this->recordCount($item, $count, $actorId);
+        }
+
+        if ($submit) {
+            if ($items->isEmpty()) {
+                throw ValidationException::withMessages(['counts' => 'Cet inventaire ne contient aucun produit à compter.']);
+            }
+
+            foreach ($items as $item) {
+                $this->requireCompleteCount($item);
+            }
+
+            $this->markCountSubmitted($inventory);
+        }
+    }
+
+    private function validateFullCount(StockInventory $inventory, int $actorId): void
+    {
+        $this->requireStatus($inventory, StockInventoryStatus::PENDING_VALIDATION);
+        if ($inventory->items->isEmpty()) {
+            throw ValidationException::withMessages(['counts' => 'Cet inventaire ne contient aucun produit à compter.']);
+        }
+
+        $stocks = $this->repository->inventoryStocks($inventory->warehouse_id, $inventory->items->pluck('product_id')->all());
+        $this->markCountValidated($inventory, $actorId);
+
+        foreach ($inventory->items as $item) {
+            $product = $item->product;
+            if ($product->trashed() || ! $product->track_stock) {
+                throw ValidationException::withMessages(['counts' => 'Le produit '.$product->code.' ne peut plus être inventorié.']);
+            }
+
+            $item->setRelation('inventory', $inventory);
+            $stock = $stocks->get($item->product_id) ?? new Stock(['product_id' => $item->product_id, 'warehouse_id' => $inventory->warehouse_id]);
+            $this->applyCount($item, $stock, $actorId);
+        }
+    }
+
     private function startCount(StockInventoryItem $item, Product $product, bool $recount): void
     {
         $inventory = $item->inventory;
-        $this->requireStatus($item, $recount ? StockInventoryStatus::PENDING_VALIDATION : StockInventoryStatus::DRAFT);
+        $this->requireStatus($inventory, $recount ? StockInventoryStatus::PENDING_VALIDATION : StockInventoryStatus::DRAFT);
         $stock = $this->repository->productStockForWarehouse($product, $inventory->warehouse_id);
+        $this->resetCount($item, $stock);
+        $this->markCountStarted($inventory);
+    }
 
+    private function resetCount(StockInventoryItem $item, ?Stock $stock): void
+    {
         $item->fill([
             ...$this->snapshot($stock),
             'counted_quantity' => null,
@@ -99,6 +237,10 @@ class ProductStockInventoryService
             'counted_at' => null,
             'notes' => null,
         ]);
+    }
+
+    private function markCountStarted(StockInventory $inventory): void
+    {
         $inventory->status = StockInventoryStatus::IN_PROGRESS;
         $inventory->started_at ??= now();
         $inventory->completed_at = null;
@@ -107,7 +249,17 @@ class ProductStockInventoryService
     /** @param array{action: string, counted_quantity?: numeric, damaged_quantity?: numeric, notes?: ?string} $data */
     private function saveCount(StockInventoryItem $item, array $data, int $actorId): void
     {
-        $this->requireStatus($item, StockInventoryStatus::IN_PROGRESS);
+        $this->requireStatus($item->inventory, StockInventoryStatus::IN_PROGRESS);
+        $this->recordCount($item, $data, $actorId);
+
+        if ($data['action'] === 'submit') {
+            $this->markCountSubmitted($item->inventory);
+        }
+    }
+
+    /** @param array{counted_quantity: numeric, damaged_quantity: numeric, notes?: ?string} $data */
+    private function recordCount(StockInventoryItem $item, array $data, int $actorId): void
+    {
         $item->fill([
             'counted_quantity' => $data['counted_quantity'],
             'damaged_quantity' => $data['damaged_quantity'],
@@ -118,21 +270,41 @@ class ProductStockInventoryService
             $item->counted_at = now();
         }
 
-        if ($data['action'] === 'submit') {
-            $item->inventory->status = StockInventoryStatus::PENDING_VALIDATION;
-            $item->inventory->completed_at = now();
-        }
+    }
+
+    private function markCountSubmitted(StockInventory $inventory): void
+    {
+        $inventory->status = StockInventoryStatus::PENDING_VALIDATION;
+        $inventory->completed_at = now();
     }
 
     private function validateCount(StockInventoryItem $item, Product $product, int $actorId): void
     {
-        $this->requireStatus($item, StockInventoryStatus::PENDING_VALIDATION);
+        $inventory = $item->inventory;
+        $this->requireStatus($inventory, StockInventoryStatus::PENDING_VALIDATION);
+        $stock = $this->repository->productStockForWarehouse($product, $inventory->warehouse_id);
+        $this->markCountValidated($inventory, $actorId);
+        $this->applyCount($item, $stock, $actorId);
+    }
+
+    private function requireCompleteCount(StockInventoryItem $item): void
+    {
         if ($item->counted_quantity === null || $item->damaged_quantity === null || $item->counted_at === null) {
             throw ValidationException::withMessages(['counted_quantity' => 'Le comptage est incomplet. Reprenez le comptage avant de valider.']);
         }
+    }
 
+    private function markCountValidated(StockInventory $inventory, int $actorId): void
+    {
+        $inventory->status = StockInventoryStatus::VALIDATED;
+        $inventory->validated_by = $actorId;
+        $inventory->validated_at = now();
+    }
+
+    private function applyCount(StockInventoryItem $item, Stock $stock, int $actorId): void
+    {
+        $this->requireCompleteCount($item);
         $inventory = $item->inventory;
-        $stock = $this->repository->productStockForWarehouse($product, $inventory->warehouse_id);
         $snapshot = $this->snapshot($stock);
         if ($snapshot['expected_quantity'] !== $item->expected_quantity
             || $snapshot['expected_damaged_quantity'] !== $item->expected_damaged_quantity) {
@@ -144,7 +316,7 @@ class ProductStockInventoryService
             $stock->last_counted_at = $item->counted_at;
         }
 
-        $validatedAt = now();
+        $validatedAt = $inventory->validated_at;
         $delta = BigDecimal::of($item->variance());
         $damagedChanged = $item->expected_damaged_quantity !== $item->damaged_quantity;
         $movement = null;
@@ -169,27 +341,23 @@ class ProductStockInventoryService
         }
 
         $this->repository->saveProductStock($stock, $movement);
-        $inventory->status = StockInventoryStatus::VALIDATED;
-        $inventory->validated_by = $actorId;
-        $inventory->validated_at = $validatedAt;
-
         if ($movement !== null) {
             $this->adjustments->recordInventoryAdjustment($item, $movement['reason'], $movement['notes']);
         }
     }
 
-    private function cancel(StockInventoryItem $item, string $reason, int $actorId): void
+    private function cancel(StockInventory $inventory, string $reason, int $actorId): void
     {
-        $this->requireStatus($item, StockInventoryStatus::DRAFT, StockInventoryStatus::IN_PROGRESS, StockInventoryStatus::PENDING_VALIDATION);
-        $item->inventory->status = StockInventoryStatus::CANCELLED;
-        $item->inventory->cancelled_by = $actorId;
-        $item->inventory->cancelled_at = now();
-        $item->inventory->cancellation_reason = $reason;
+        $this->requireStatus($inventory, StockInventoryStatus::DRAFT, StockInventoryStatus::IN_PROGRESS, StockInventoryStatus::PENDING_VALIDATION);
+        $inventory->status = StockInventoryStatus::CANCELLED;
+        $inventory->cancelled_by = $actorId;
+        $inventory->cancelled_at = now();
+        $inventory->cancellation_reason = $reason;
     }
 
-    private function requireStatus(StockInventoryItem $item, StockInventoryStatus ...$allowed): void
+    private function requireStatus(StockInventory $inventory, StockInventoryStatus ...$allowed): void
     {
-        if (! in_array($item->inventory->status, $allowed, true)) {
+        if (! in_array($inventory->status, $allowed, true)) {
             throw ValidationException::withMessages(['status' => 'Cette opération ne correspond pas à l’état actuel de l’inventaire.']);
         }
     }
@@ -200,18 +368,23 @@ class ProductStockInventoryService
             throw ValidationException::withMessages(['product_encrypted_id' => 'Le suivi du stock est désactivé pour ce produit.']);
         }
 
+        $this->ensureWarehouseCanBeCounted($warehouseId);
+    }
+
+    private function ensureWarehouseCanBeCounted(int $warehouseId): void
+    {
         if (! $this->repository->stockWarehouseIsActive($warehouseId)) {
             throw ValidationException::withMessages(['warehouse_encrypted_id' => 'Sélectionnez un entrepôt actif.']);
         }
     }
 
     /** @return array{expected_quantity: string, expected_damaged_quantity: string, unit_cost: string} */
-    private function snapshot(Stock $stock): array
+    private function snapshot(?Stock $stock): array
     {
         return [
-            'expected_quantity' => $stock->quantity ?? '0.000000',
-            'expected_damaged_quantity' => $stock->damaged_quantity ?? '0.000000',
-            'unit_cost' => $stock->average_cost ?? '0.00',
+            'expected_quantity' => $stock?->quantity ?? '0.000000',
+            'expected_damaged_quantity' => $stock?->damaged_quantity ?? '0.000000',
+            'unit_cost' => $stock?->average_cost ?? '0.00',
         ];
     }
 

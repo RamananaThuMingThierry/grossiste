@@ -12,7 +12,7 @@ class StockInventory extends Model
     use HasEncryptedId;
 
     protected $fillable = [
-        'reference', 'warehouse_id', 'name', 'type', 'status', 'inventory_date', 'created_by', 'notes',
+        'reference', 'warehouse_id', 'name', 'type', 'status', 'inventory_date', 'started_at', 'created_by', 'notes',
     ];
 
     protected function casts(): array

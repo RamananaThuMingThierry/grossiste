@@ -30,6 +30,11 @@ class StockInventoryItem extends Model
         return $this->belongsTo(StockInventory::class, 'stock_inventory_id');
     }
 
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class)->withTrashed();
+    }
+
     public function variance(): ?string
     {
         return $this->counted_quantity === null

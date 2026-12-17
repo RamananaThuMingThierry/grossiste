@@ -2,6 +2,7 @@
 
 namespace App\Interfaces;
 
+use App\Enums\StockInventoryType;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Packaging;
@@ -13,6 +14,7 @@ use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Stock;
 use App\Models\StockAdjustmentItem;
+use App\Models\StockInventory;
 use App\Models\StockInventoryItem;
 use App\Models\Unit;
 use App\Models\User;
@@ -30,6 +32,12 @@ interface CategoryManagementInterface
 
     /** @param array{search?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string} $filters */
     public function paginateCatalogueProducts(array $filters, int $perPage): LengthAwarePaginator;
+
+    /** @param array{search?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string, warehouse_code?: ?string, category_code?: ?string} $filters */
+    public function paginateProductStockCatalogue(array $filters, int $perPage): LengthAwarePaginator;
+
+    /** @return array{warehouses: list<array{code: string, name: string}>, categories: list<array{code: string, name: string}>} */
+    public function productStockFilterOptions(): array;
 
     /** @return array{total: int, active: int, inactive: int, categories: int} */
     public function productCatalogueSummary(): array;
@@ -140,6 +148,9 @@ interface CategoryManagementInterface
 
     public function productStockInventories(Product $product, int $page): Paginator;
 
+    /** @param array{search?: ?string, warehouse_code?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string} $filters */
+    public function paginateStockInventories(array $filters, int $perPage): LengthAwarePaginator;
+
     public function productStockInventoryItem(Product $product, int $inventoryId): StockInventoryItem;
 
     /**
@@ -149,6 +160,28 @@ interface CategoryManagementInterface
     public function createProductStockInventory(array $inventoryAttributes, array $itemAttributes): StockInventoryItem;
 
     public function saveProductStockInventory(StockInventoryItem $item): void;
+
+    /** @param Closure(Collection<int, Product>): StockInventory $operation */
+    public function withLockedTrackedProducts(Closure $operation): StockInventory;
+
+    /** @param Closure(StockInventory): StockInventory $operation */
+    public function withLockedFullStockInventory(int $inventoryId, Closure $operation): StockInventory;
+
+    public function stockInventory(int $inventoryId, ?StockInventoryType $type = null): StockInventory;
+
+    /**
+     * @param  list<int>  $productIds
+     * @return Collection<int, Stock>
+     */
+    public function inventoryStocks(int $warehouseId, array $productIds): Collection;
+
+    /**
+     * @param  array<string, mixed>  $inventoryAttributes
+     * @param  list<array<string, mixed>>  $items
+     */
+    public function createFullStockInventory(array $inventoryAttributes, array $items): StockInventory;
+
+    public function saveFullStockInventory(StockInventory $inventory): void;
 
     public function productStockAdjustments(Product $product, int $page): Paginator;
 
@@ -166,6 +199,15 @@ interface CategoryManagementInterface
     public function saveProductStockAdjustment(StockAdjustmentItem $item): void;
 
     public function productMovements(int $productId, int $page, ?int $stockId = null, ?int $perPage = null, ?string $search = null): Paginator;
+
+    /** @param array{search?: ?string, warehouse_code?: ?string, user_id?: ?int, type?: ?string, date_from?: ?string, date_to?: ?string} $filters */
+    public function paginateStockMovements(array $filters, int $perPage): LengthAwarePaginator;
+
+    /** @return list<array{code: string, name: string}> */
+    public function stockWarehouseFilterOptions(): array;
+
+    /** @return Collection<int, User> */
+    public function stockMovementFilterUsers(): Collection;
 
     /** @param array{warehouse_code?: string|null, status?: string|null, date_from?: string|null, date_to?: string|null} $filters */
     public function productPrices(Product $product, int $page, array $filters = []): Paginator;

@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
@@ -16,6 +17,8 @@ class ProductCatalogueTest extends TestCase
     use LazilyRefreshDatabase;
 
     private const string Endpoint = '/api/admin/categories/products';
+
+    private const string StockEndpoint = '/api/admin/categories/products/stocks';
 
     public function test_catalogue_paginates_products_and_reports_global_totals_with_images_and_categories(): void
     {
@@ -102,6 +105,70 @@ class ProductCatalogueTest extends TestCase
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.code', 'JUS-04');
         $this->getJson(self::Endpoint.'?date_from=2026-12-18&date_to=2026-12-17')->assertUnprocessable()
             ->assertJsonValidationErrors('date_to');
+    }
+
+    public function test_stock_catalogue_lists_one_balance_per_warehouse_and_combines_filters(): void
+    {
+        $manager = User::factory()->create();
+        $manager->givePermissionTo([
+            Permission::findOrCreate('categories.view', 'web'),
+            Permission::findOrCreate('categories.update', 'web'),
+        ]);
+        $bottle = Unit::query()->create(['code' => 'BT', 'name' => 'Bouteille', 'symbol' => 'bt']);
+        $drinks = Category::query()->create(['code' => 'BOISSONS', 'name' => 'Boissons', 'slug' => 'boissons']);
+        $groceries = Category::query()->create(['code' => 'EPICERIE', 'name' => 'Épicerie', 'slug' => 'epicerie']);
+        $north = Warehouse::query()->create(['code' => 'NORD', 'name' => 'Dépôt Nord']);
+        $south = Warehouse::query()->create(['code' => 'SUD', 'name' => 'Dépôt Sud']);
+
+        $juice = $this->product($manager, $drinks, $bottle, 'JUS', 'Jus');
+        $juice->stocks()->create(['warehouse_id' => $north->id, 'quantity' => '10.123456']);
+        $juice->stocks()->create(['warehouse_id' => $south->id, 'quantity' => '0']);
+        $oil = $this->product($manager, $groceries, $bottle, 'HUILE', 'Huile');
+        $oil->stocks()->create(['warehouse_id' => $north->id, 'quantity' => '5']);
+        $this->product($manager, $drinks, $bottle, 'SODA', 'Soda');
+
+        $this->actingAs($manager)->getJson(self::StockEndpoint)->assertOk()
+            ->assertJsonPath('meta.total', 4)
+            ->assertJsonPath('data.1.code', 'JUS')
+            ->assertJsonPath('data.1.base_unit', ['name' => 'Bouteille', 'symbol' => 'bt'])
+            ->assertJsonPath('data.1.stock_quantity', '10.123456')
+            ->assertJsonPath('data.1.warehouse', ['code' => 'NORD', 'name' => 'Dépôt Nord'])
+            ->assertJsonPath('data.2.warehouse.code', 'SUD')
+            ->assertJsonPath('data.2.stock_quantity', '0.000000')
+            ->assertJsonPath('data.3.code', 'SODA')
+            ->assertJsonPath('data.3.stock_quantity', null)
+            ->assertJsonPath('data.3.warehouse', null)
+            ->assertJsonCount(2, 'filter_options.warehouses')
+            ->assertJsonCount(2, 'filter_options.categories');
+
+        $this->getJson(self::StockEndpoint.'?warehouse_code=NORD')->assertOk()
+            ->assertJsonPath('meta.total', 2);
+
+        $this->getJson(self::StockEndpoint.'?category_code=BOISSONS')->assertOk()
+            ->assertJsonPath('meta.total', 3);
+
+        $this->getJson(self::StockEndpoint.'?warehouse_code=NORD&category_code=BOISSONS')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.code', 'JUS')
+            ->assertJsonPath('data.0.warehouse.code', 'NORD')
+            ->assertJsonPath('data.0.stock_quantity', '10.123456');
+
+        $this->getJson(self::StockEndpoint.'?search=jus&status=active')->assertOk()
+            ->assertJsonPath('meta.total', 2);
+    }
+
+    public function test_stock_catalogue_requires_stock_management_access_and_valid_filter_codes(): void
+    {
+        $viewer = User::factory()->create();
+        $viewer->givePermissionTo(Permission::findOrCreate('categories.view', 'web'));
+
+        $this->getJson(self::StockEndpoint)->assertUnauthorized();
+        $this->actingAs($viewer)->getJson(self::StockEndpoint)->assertForbidden();
+
+        $viewer->givePermissionTo(Permission::findOrCreate('categories.update', 'web'));
+        $query = http_build_query(['warehouse_code' => str_repeat('W', 31), 'category_code' => str_repeat('C', 51)]);
+        $this->getJson(self::StockEndpoint.'?'.$query)->assertUnprocessable()
+            ->assertJsonValidationErrors(['warehouse_code', 'category_code']);
     }
 
     /** @param array{image?: string, is_active?: bool} $attributes */

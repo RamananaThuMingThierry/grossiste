@@ -20,6 +20,8 @@ class ProductStockManagementTest extends TestCase
 
     private const string Endpoint = '/api/admin/categories/products/stocks';
 
+    private const string MovementsEndpoint = '/api/admin/categories/products/movements';
+
     public function test_initializing_stock_records_an_opening_movement_and_audits_each_record_once(): void
     {
         [$actor, $product, $warehouse] = $this->stockContext();
@@ -222,6 +224,88 @@ class ProductStockManagementTest extends TestCase
 
         $this->actingAs($actor)->getJson($this->manageUrl($product, 'movements').'&per_page=100')
             ->assertUnprocessable()->assertJsonValidationErrors('per_page');
+    }
+
+    public function test_stock_movements_list_products_and_recorded_users_across_warehouses(): void
+    {
+        [$manager, $product, $warehouse] = $this->stockContext();
+        $stock = $this->existingStock($product, $warehouse);
+        $this->recordMovement($stock, $manager, 'MVT-ENTREE');
+
+        $archivedProduct = $product->replicate();
+        $archivedProduct->fill(['code' => 'JUS-02', 'name' => 'Jus d’orange', 'slug' => 'jus-02'])->save();
+        $secondary = Warehouse::query()->create(['code' => 'SECOND', 'name' => 'Dépôt secondaire']);
+        $secondaryStock = $this->existingStock($archivedProduct, $secondary);
+        $operator = User::factory()->create(['name' => 'Opérateur stock']);
+        $secondaryStock->movements()->create([
+            'reference' => 'MVT-SORTIE',
+            'type' => 'LOSS',
+            'quantity_delta' => '-2.123456',
+            'quantity_before' => '10.123456',
+            'quantity_after' => '8',
+            'created_by' => $operator->id,
+            'occurred_at' => '2026-12-17 10:00:00',
+        ]);
+        $operator->delete();
+        $archivedProduct->delete();
+        $secondary->delete();
+
+        $this->actingAs($manager)->getJson(self::MovementsEndpoint)->assertOk()
+            ->assertJsonPath('meta', ['current_page' => 1, 'last_page' => 1, 'total' => 2])
+            ->assertJsonPath('data.0.reference', 'MVT-SORTIE')
+            ->assertJsonPath('data.0.product', ['code' => 'JUS-02', 'name' => 'Jus d’orange', 'encrypted_id' => null])
+            ->assertJsonPath('data.0.type_label', 'Perte')
+            ->assertJsonPath('data.0.warehouse', ['code' => 'SECOND', 'name' => 'Dépôt secondaire'])
+            ->assertJsonPath('data.0.quantity_delta', '-2.123456')
+            ->assertJsonPath('data.0.created_by', 'Opérateur stock')
+            ->assertJsonPath('data.1.product.code', 'JUS-01')
+            ->assertJsonPath('data.1.quantity_delta', '1.000000')
+            ->assertJsonPath('data.1.created_by', $manager->name);
+
+        $this->getJson(self::MovementsEndpoint.'?search=JUS-02')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.reference', 'MVT-SORTIE');
+
+        $filterOptions = $this->getJson(self::MovementsEndpoint)->assertOk()->json('filter_options');
+        $operatorOption = collect($filterOptions['users'])->firstWhere('matricule', $operator->matricule);
+        $filters = [
+            ['warehouse_code' => 'SECOND'],
+            ['user_encrypted_id' => $operatorOption['encrypted_id']],
+            ['type' => 'LOSS'],
+            ['date_from' => '2026-12-17', 'date_to' => '2026-12-17'],
+        ];
+
+        foreach ($filters as $filter) {
+            $this->getJson(self::MovementsEndpoint.'?'.http_build_query($filter))->assertOk()
+                ->assertJsonPath('meta.total', 1)
+                ->assertJsonPath('data.0.reference', 'MVT-SORTIE');
+        }
+
+        $combined = $this->getJson(self::MovementsEndpoint.'?'.http_build_query(array_merge(...$filters)))->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.reference', 'MVT-SORTIE');
+        $combinedUsers = collect($combined->json('filter_options.users'));
+        $this->assertSame($operatorOption['encrypted_id'], $combinedUsers->firstWhere('matricule', $operator->matricule)['encrypted_id']);
+
+        $this->getJson(self::MovementsEndpoint.'?warehouse_code=SECOND&type=CORRECTION')->assertOk()
+            ->assertJsonPath('meta.total', 0);
+    }
+
+    public function test_stock_movement_list_preserves_stock_permissions_and_validates_pagination(): void
+    {
+        $viewer = User::factory()->create();
+        $viewer->givePermissionTo(Permission::findOrCreate('categories.view', 'web'));
+
+        $this->getJson(self::MovementsEndpoint)->assertUnauthorized();
+        $this->actingAs($viewer)->getJson(self::MovementsEndpoint)->assertForbidden();
+
+        $viewer->givePermissionTo(Permission::findOrCreate('categories.update', 'web'));
+        $this->getJson(self::MovementsEndpoint.'?per_page=15&page=0')->assertUnprocessable()
+            ->assertJsonValidationErrors(['per_page', 'page']);
+        $this->getJson(self::MovementsEndpoint.'?type=INCONNU&date_from=2026-12-17&date_to=2026-12-16')->assertUnprocessable()
+            ->assertJsonValidationErrors(['type', 'date_to']);
+        $this->getJson(self::MovementsEndpoint.'?user_encrypted_id=invalide')->assertUnprocessable()
+            ->assertJsonValidationErrors('user_encrypted_id');
     }
 
     /** @return array{User, Product, Warehouse} */

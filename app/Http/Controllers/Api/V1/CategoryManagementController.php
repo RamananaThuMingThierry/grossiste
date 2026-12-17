@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\ProductPriceType;
 use App\Enums\StockAdjustmentType;
+use App\Enums\StockInventoryType;
+use App\Enums\StockMovementType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CategoryManagement\CategoryRequest;
 use App\Http\Requests\CategoryManagement\DeleteCategoryProductRequest;
@@ -13,6 +15,7 @@ use App\Http\Requests\CategoryManagement\DeleteProductPackagingRequest;
 use App\Http\Requests\CategoryManagement\DeleteProductUnitRequest;
 use App\Http\Requests\CategoryManagement\ManageCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\ProductCatalogueIndexRequest;
+use App\Http\Requests\CategoryManagement\ProductStockCatalogueIndexRequest;
 use App\Http\Requests\CategoryManagement\RestoreCategoryRequest;
 use App\Http\Requests\CategoryManagement\SaveCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\SaveProductBarcodeRequest;
@@ -21,7 +24,12 @@ use App\Http\Requests\CategoryManagement\SaveProductPackagingRequest;
 use App\Http\Requests\CategoryManagement\SaveProductStockAdjustmentRequest;
 use App\Http\Requests\CategoryManagement\SaveProductStockRequest;
 use App\Http\Requests\CategoryManagement\SaveProductUnitRequest;
+use App\Http\Requests\CategoryManagement\ShowStockInventoryRequest;
+use App\Http\Requests\CategoryManagement\StockInventoryIndexRequest;
+use App\Http\Requests\CategoryManagement\StockMovementIndexRequest;
+use App\Http\Requests\CategoryManagement\StoreFullStockInventoryRequest;
 use App\Http\Requests\CategoryManagement\StoreProductStockInventoryRequest;
+use App\Http\Requests\CategoryManagement\UpdateFullStockInventoryRequest;
 use App\Http\Requests\CategoryManagement\UpdateProductBarcodeArchiveRequest;
 use App\Http\Requests\CategoryManagement\UpdateProductPricesRequest;
 use App\Http\Requests\CategoryManagement\UpdateProductStockInventoryRequest;
@@ -35,6 +43,7 @@ use App\Models\ProductPriceHistory;
 use App\Models\ProductUnit;
 use App\Models\Stock;
 use App\Models\StockAdjustmentItem;
+use App\Models\StockInventory;
 use App\Models\StockInventoryItem;
 use App\Models\StockMovement;
 use App\Services\CategoryManagementService;
@@ -95,15 +104,7 @@ class CategoryManagementController extends Controller
         $products = $service->catalogueProducts($request->safe()->only(['search', 'status', 'date_from', 'date_to']), (int) ($request->validated('per_page') ?? 10));
 
         return response()->json([
-            'data' => array_map(fn (Product $product): array => [
-                ...$product->only(['encrypted_id', 'code', 'name', 'is_active']),
-                'created_at' => $product->created_at?->toDateString(),
-                'category' => $product->category ? [
-                    ...$product->category->only(['encrypted_id', 'name']),
-                    'parent_name' => $product->category->parent?->name,
-                ] : null,
-                'image' => $this->previewImagePayload($product->primaryImage, $product->image ? Storage::disk('public')->url($product->image) : null),
-            ], $products->items()),
+            'data' => array_map($this->catalogueProductPayload(...), $products->items()),
             'meta' => [
                 'current_page' => $products->currentPage(),
                 'last_page' => $products->lastPage(),
@@ -111,6 +112,128 @@ class CategoryManagementController extends Controller
             ],
             'summary' => $service->productCatalogueSummary(),
             'abilities' => ['update' => $request->user()->can('categories.update')],
+        ]);
+    }
+
+    public function productStocksByWarehouse(ProductStockCatalogueIndexRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        $products = $service->productStockCatalogue(
+            $request->safe()->only(['search', 'status', 'date_from', 'date_to', 'warehouse_code', 'category_code']),
+            (int) ($request->validated('per_page') ?? 10),
+        );
+
+        return response()->json([
+            'data' => array_map(fn (Product $product): array => [
+                ...$this->catalogueProductPayload($product),
+                'base_unit' => $product->baseUnit?->only(['name', 'symbol']),
+                'stock_quantity' => $product->stock_quantity,
+                'warehouse' => $product->stock_warehouse_code === null ? null : [
+                    'code' => $product->stock_warehouse_code,
+                    'name' => $product->stock_warehouse_name,
+                ],
+            ], $products->items()),
+            'meta' => [
+                'current_page' => $products->currentPage(),
+                'last_page' => $products->lastPage(),
+                'total' => $products->total(),
+            ],
+            'summary' => $service->productCatalogueSummary(),
+            'filter_options' => $service->productStockFilterOptions(),
+            'abilities' => ['update' => $request->user()->can('categories.update')],
+        ]);
+    }
+
+    public function stockMovements(StockMovementIndexRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        ['movements' => $movements, 'filter_options' => $filterOptions] = $service->stockMovements(
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 10),
+        );
+
+        return response()->json([
+            'data' => array_map(function (StockMovement $movement): array {
+                $product = $movement->stock?->product;
+
+                return [
+                    ...$this->stockMovementSummary($movement),
+                    'product' => $product ? [
+                        ...$product->only(['code', 'name']),
+                        'encrypted_id' => $product->trashed() ? null : $product->encrypted_id,
+                    ] : null,
+                    'created_by' => $movement->createdBy?->name,
+                ];
+            }, $movements->items()),
+            'meta' => [
+                'current_page' => $movements->currentPage(),
+                'last_page' => $movements->lastPage(),
+                'total' => $movements->total(),
+            ],
+            'filter_options' => $filterOptions,
+        ]);
+    }
+
+    public function stockInventories(StockInventoryIndexRequest $request, CategoryManagementService $service): JsonResponse
+    {
+        ['inventories' => $inventories, 'filter_options' => $filterOptions] = $service->stockInventories(
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 10),
+        );
+
+        return response()->json([
+            'data' => array_map($this->stockInventorySummary(...), $inventories->items()),
+            'meta' => [
+                'current_page' => $inventories->currentPage(),
+                'last_page' => $inventories->lastPage(),
+                'total' => $inventories->total(),
+            ],
+            'filter_options' => $filterOptions,
+            'creation_warehouses' => $service->productWarehouseOptions(),
+        ]);
+    }
+
+    public function showStockInventory(ShowStockInventoryRequest $request, ProductStockInventoryService $service): JsonResponse
+    {
+        $inventory = $service->inventoryDetails($request->validated('inventory_encrypted_id'));
+        $entry = null;
+
+        if ($inventory->type !== StockInventoryType::FULL->value && $inventory->items->count() === 1) {
+            $item = $inventory->items->sole()->setRelation('inventory', $inventory);
+            $product = $item->product;
+            $entry = [
+                ...$this->stockInventoryPayload($item),
+                'product' => [
+                    ...$product->only(['code', 'name', 'track_stock']),
+                    'encrypted_id' => $product->trashed() ? null : $product->encrypted_id,
+                    'base_unit' => $product->baseUnit?->name,
+                ],
+            ];
+        }
+
+        return response()->json(['inventory' => $this->stockInventoryDetailsPayload($inventory), 'entry' => $entry]);
+    }
+
+    public function showFullStockInventory(ShowStockInventoryRequest $request, ProductStockInventoryService $service): JsonResponse
+    {
+        $inventory = $service->inventoryDetails($request->validated('inventory_encrypted_id'), StockInventoryType::FULL);
+
+        return response()->json(['inventory' => $this->stockInventoryDetailsPayload($inventory)]);
+    }
+
+    public function storeFullStockInventory(StoreFullStockInventoryRequest $request, ProductStockInventoryService $service): JsonResponse
+    {
+        $inventory = $service->createFull($request->validated(), $request->user()->id);
+
+        return response()->json(['inventory' => $this->stockInventoryDetailsPayload($inventory), 'message' => 'Inventaire démarré.'], 201);
+    }
+
+    public function updateFullStockInventory(UpdateFullStockInventoryRequest $request, ProductStockInventoryService $service): JsonResponse
+    {
+        $data = $request->validated();
+        $inventory = $service->updateFull($data, $request->user()->id);
+
+        return response()->json([
+            'inventory' => $this->stockInventoryDetailsPayload($inventory),
+            'message' => $this->inventoryActionMessage($data['action']),
         ]);
     }
 
@@ -260,7 +383,13 @@ class CategoryManagementController extends Controller
     {
         $data = $request->validated();
         $item = $service->update($data, $request->user()->id);
-        $message = match ($data['action']) {
+
+        return response()->json(['inventory' => $this->stockInventoryPayload($item), 'message' => $this->inventoryActionMessage($data['action'])]);
+    }
+
+    private function inventoryActionMessage(string $action): string
+    {
+        return match ($action) {
             'start' => 'Inventaire démarré.',
             'count' => 'Comptage enregistré.',
             'submit' => 'Inventaire soumis à validation.',
@@ -269,7 +398,6 @@ class CategoryManagementController extends Controller
             'cancel' => 'Inventaire annulé.',
         };
 
-        return response()->json(['inventory' => $this->stockInventoryPayload($item), 'message' => $message]);
     }
 
     public function destroyProductUnit(DeleteProductUnitRequest $request, CategoryManagementService $service): JsonResponse
@@ -505,6 +633,20 @@ class CategoryManagementController extends Controller
         ];
     }
 
+    /** @return array<string, mixed> */
+    private function catalogueProductPayload(Product $product): array
+    {
+        return [
+            ...$product->only(['encrypted_id', 'code', 'name', 'is_active']),
+            'created_at' => $product->created_at?->toDateString(),
+            'category' => $product->category ? [
+                ...$product->category->only(['encrypted_id', 'name']),
+                'parent_name' => $product->category->parent?->name,
+            ] : null,
+            'image' => $this->previewImagePayload($product->primaryImage, $product->image ? Storage::disk('public')->url($product->image) : null),
+        ];
+    }
+
     /** @return array{url: string, alt_text: ?string}|null */
     private function previewImagePayload(?ProductImage $image, ?string $fallbackUrl = null): ?array
     {
@@ -526,6 +668,17 @@ class CategoryManagementController extends Controller
                 'packaging_type_name' => $packaging->packagingType?->name,
                 'is_available' => $packaging->is_active && ! $packaging->trashed(),
             ] : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function stockMovementSummary(StockMovement $movement): array
+    {
+        return [
+            ...$movement->only(['reference', 'type', 'quantity_delta']),
+            'type_label' => StockMovementType::tryFrom($movement->type)?->label() ?? $movement->type,
+            'warehouse' => $movement->stock?->warehouse?->only(['code', 'name']),
+            'occurred_at' => $movement->occurred_at?->toIso8601String(),
         ];
     }
 
@@ -555,16 +708,8 @@ class CategoryManagementController extends Controller
                 'last_counted_at' => $entry->last_counted_at?->toIso8601String(),
             ],
             $entry instanceof StockMovement => [
-                'id' => $entry->id,
-                'reference' => $entry->reference,
-                'warehouse' => $entry->stock?->warehouse?->only(['code', 'name']),
-                'type' => $entry->type,
-                'quantity_delta' => $entry->quantity_delta,
-                'quantity_before' => $entry->quantity_before,
-                'quantity_after' => $entry->quantity_after,
-                'reason' => $entry->reason,
-                'notes' => $entry->notes,
-                'occurred_at' => $entry->occurred_at?->toIso8601String(),
+                ...$this->stockMovementSummary($entry),
+                ...$entry->only(['id', 'quantity_before', 'quantity_after', 'reason', 'notes']),
             ],
             $entry instanceof StockInventoryItem => $this->stockInventoryPayload($entry),
             $entry instanceof StockAdjustmentItem => $this->stockAdjustmentPayload($entry),
@@ -584,26 +729,51 @@ class CategoryManagementController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function stockInventoryPayload(StockInventoryItem $item): array
+    private function stockInventorySummary(StockInventory $inventory): array
     {
-        $inventory = $item->inventory;
         $warehouse = $inventory->warehouse;
 
         return [
-            ...$item->only(['id', 'expected_quantity', 'expected_damaged_quantity', 'counted_quantity', 'damaged_quantity']),
-            ...$inventory->only(['reference', 'name', 'notes', 'cancellation_reason']),
+            ...$inventory->only(['reference', 'name', 'type']),
             'inventory_encrypted_id' => $inventory->encrypted_id,
             'inventory_date' => $inventory->inventory_date->toDateString(),
             'status' => $inventory->status->value,
             'status_label' => $inventory->status->label(),
             'warehouse' => $warehouse?->only(['code', 'name']),
             'warehouse_available' => $warehouse?->is_active && ! $warehouse->trashed(),
-            'single_product' => (int) $inventory->items_count === 1,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function stockInventoryPayload(StockInventoryItem $item): array
+    {
+        $inventory = $item->inventory;
+        $itemsCount = $inventory->relationLoaded('items') ? $inventory->items->count() : (int) $inventory->items_count;
+
+        return [
+            ...$item->only(['id', 'expected_quantity', 'expected_damaged_quantity', 'counted_quantity', 'damaged_quantity']),
+            ...$this->stockInventorySummary($inventory),
+            ...$inventory->only(['notes', 'cancellation_reason']),
+            'single_product' => $itemsCount === 1,
             'variance' => $item->variance(),
             'damaged_variance' => $item->damagedVariance(),
             'count_notes' => $item->notes,
             'counted_at' => $item->counted_at?->toIso8601String(),
             'validated_at' => $inventory->validated_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function stockInventoryDetailsPayload(StockInventory $inventory): array
+    {
+        return [
+            ...$this->stockInventorySummary($inventory),
+            ...$inventory->only(['notes', 'cancellation_reason']),
+            'items' => $inventory->items->map(fn (StockInventoryItem $item): array => [
+                ...$item->only(['id', 'expected_quantity', 'expected_damaged_quantity', 'counted_quantity', 'damaged_quantity', 'notes']),
+                'product' => [...$item->product->only(['name', 'code']), 'base_unit' => $item->product->baseUnit?->name],
+                'variance' => $item->variance(),
+            ])->all(),
         ];
     }
 

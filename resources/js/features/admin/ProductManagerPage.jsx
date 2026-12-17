@@ -11,6 +11,7 @@ import { ProductPriceFilterDialog } from "./ProductPriceFilterDialog";
 import { ProductStockAdjustmentDialog } from "./ProductStockAdjustmentDialog";
 import { ProductStockDialog } from "./ProductStockDialog";
 import { formatStockDate, ProductStockInventoryDialog, StockOperationStatus } from "./ProductStockInventoryDialog";
+import { formatQuantity, StockQuantityVariation } from "./StockQuantityVariation";
 import { requestErrorMessage } from "./requestErrorMessage";
 
 const tabs = [
@@ -29,16 +30,7 @@ const priceHistoryFilterKeys = ["date_from", "date_to", "unit_code", "user_encry
 const priceHistoryQueryKeys = ["search", "per_page", ...priceHistoryFilterKeys];
 const priceHistoryPageSizes = [10, 20, 50, 100];
 const stockMovementPageSizes = [10, 20, 50];
-const quantityFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
-const movementLabels = {
-    OPENING_BALANCE: "Stock initial",
-    INVENTORY_GAIN: "Gain d’inventaire",
-    INVENTORY_LOSS: "Perte d’inventaire",
-    DAMAGE: "Détérioration",
-    LOSS: "Perte",
-    CORRECTION: "Correction",
-};
 
 function formatMoney(value, currency) {
     return value == null ? "—" : new Intl.NumberFormat("fr-FR", {
@@ -49,18 +41,8 @@ function formatMoney(value, currency) {
     }).format(Number(value));
 }
 
-function formatQuantity(value) {
-    return value == null ? "—" : quantityFormatter.format(value);
-}
-
 function formatDate(value) {
     return value ? dateFormatter.format(new Date(value)) : "—";
-}
-
-function StockQuantityVariation({ quantity }) {
-    const color = quantity < 0 ? "text-red-700" : quantity > 0 ? "text-emerald-700" : "text-slate-700";
-
-    return <span className={`whitespace-nowrap font-semibold tabular-nums ${color}`}>{quantity > 0 && "+"}{formatQuantity(quantity)}</span>;
 }
 
 const tabTables = {
@@ -84,7 +66,7 @@ const tabTables = {
                 <span className="font-medium text-slate-900">{entry.packaging?.name ?? "Emballage indisponible"}</span>
                 {entry.packaging && <p className="mt-1 text-xs text-slate-500">{entry.packaging.code}{entry.packaging.is_available ? "" : " · Indisponible dans le catalogue"}</p>}
             </>],
-            ["Quantité/Emballage", (entry) => entry.quantity_per_packaging == null ? "—" : quantityFormatter.format(entry.quantity_per_packaging)],
+            ["Quantité/Emballage", (entry) => formatQuantity(entry.quantity_per_packaging)],
             ["Montant de la consigne", (entry, currency) => entry.packaging?.is_deposit_required ? formatMoney(entry.packaging.deposit_amount, currency) : "—"],
             ["Réutilisable", (entry) => entry.packaging ? (entry.packaging.is_reusable ? "Oui" : "Non") : "—"],
             ["Description", (entry) => entry.description ?? "—"],
@@ -132,7 +114,7 @@ const tabTables = {
                 {entry.description && <p className="mt-1 text-xs text-slate-500">{entry.description}</p>}
             </>],
             ["Unité de mesure", (entry) => entry.unit ? `${entry.unit.name} (${entry.unit.symbol})` : "—"],
-            ["Facteur de conversion", (entry) => quantityFormatter.format(entry.conversion_factor)],
+            ["Facteur de conversion", (entry) => formatQuantity(entry.conversion_factor)],
             ["Rôle", (entry) => [entry.is_base && "De base", entry.is_default && "Par défaut"].filter(Boolean).join(" · ") || "—"],
             ["Statut", (entry) => entry.is_active ? "Active" : "Inactive"],
         ],
@@ -184,7 +166,7 @@ const tabTables = {
             ["Date", (entry) => formatDate(entry.occurred_at)],
             ["Référence", (entry) => entry.reference],
             ["Entrepôt", (entry) => entry.warehouse?.name ?? "—"],
-            ["Type", (entry) => movementLabels[entry.type] ?? entry.type],
+            ["Type", (entry) => entry.type_label ?? entry.type],
             ["Variation", (entry) => <StockQuantityVariation quantity={entry.quantity_delta} />],
             ["Avant", (entry) => formatQuantity(entry.quantity_before)],
             ["Après", (entry) => formatQuantity(entry.quantity_after)],

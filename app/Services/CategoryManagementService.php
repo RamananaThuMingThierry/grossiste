@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\StockInventoryStatus;
 use App\Enums\StockMovementType;
 use App\Interfaces\CategoryManagementInterface;
 use App\Models\Brand;
@@ -43,6 +44,58 @@ class CategoryManagementService
     public function catalogueProducts(array $filters, int $perPage): LengthAwarePaginator
     {
         return $this->categoryRepository->paginateCatalogueProducts($filters, $perPage);
+    }
+
+    /** @param array{search?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string, warehouse_code?: ?string, category_code?: ?string} $filters */
+    public function productStockCatalogue(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->categoryRepository->paginateProductStockCatalogue($filters, $perPage);
+    }
+
+    /** @return array{warehouses: list<array{code: string, name: string}>, categories: list<array{code: string, name: string}>} */
+    public function productStockFilterOptions(): array
+    {
+        return $this->categoryRepository->productStockFilterOptions();
+    }
+
+    /**
+     * @param  array{search?: ?string, warehouse_code?: ?string, user_encrypted_id?: ?string, type?: ?string, date_from?: ?string, date_to?: ?string}  $filters
+     * @return array{movements: LengthAwarePaginator, filter_options: array{warehouses: list<array{code: string, name: string}>, users: list<array{encrypted_id: string, name: string, matricule: string}>, types: list<array{value: string, label: string}>}}
+     */
+    public function stockMovements(array $filters, int $perPage): array
+    {
+        $selectedUser = $filters['user_encrypted_id'] ?? null;
+        $selectedUserId = $this->decryptId($selectedUser, 'user_encrypted_id');
+        unset($filters['user_encrypted_id']);
+
+        return [
+            'movements' => $this->categoryRepository->paginateStockMovements([...$filters, 'user_id' => $selectedUserId], $perPage),
+            'filter_options' => [
+                'warehouses' => $this->categoryRepository->stockWarehouseFilterOptions(),
+                'users' => $this->categoryRepository->stockMovementFilterUsers()
+                    ->map(fn (User $user): array => [
+                        'encrypted_id' => $user->id === $selectedUserId ? $selectedUser : $user->encrypted_id,
+                        'name' => $user->name,
+                        'matricule' => $user->matricule,
+                    ])->all(),
+                'types' => array_map(fn (StockMovementType $type): array => ['value' => $type->value, 'label' => $type->label()], StockMovementType::cases()),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array{search?: ?string, warehouse_code?: ?string, status?: ?string, date_from?: ?string, date_to?: ?string}  $filters
+     * @return array{inventories: LengthAwarePaginator, filter_options: array{warehouses: list<array{code: string, name: string}>, statuses: list<array{value: string, label: string}>}}
+     */
+    public function stockInventories(array $filters, int $perPage): array
+    {
+        return [
+            'inventories' => $this->categoryRepository->paginateStockInventories($filters, $perPage),
+            'filter_options' => [
+                'warehouses' => $this->categoryRepository->stockWarehouseFilterOptions(),
+                'statuses' => array_map(fn (StockInventoryStatus $status): array => ['value' => $status->value, 'label' => $status->label()], StockInventoryStatus::cases()),
+            ],
+        ];
     }
 
     /** @return array{total: int, active: int, inactive: int, categories: int} */

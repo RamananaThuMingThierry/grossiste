@@ -76,6 +76,13 @@ Route::middleware('auth:sanctum')->prefix('admin/categories')->group(function ()
     Route::get('/products', [CategoryManagementController::class, 'products']);
     Route::post('/products', [CategoryManagementController::class, 'storeProduct']);
     Route::get('/products/manage', [CategoryManagementController::class, 'manageProduct']);
+    Route::get('/products/movements', [CategoryManagementController::class, 'stockMovements']);
+    Route::get('/products/inventories', [CategoryManagementController::class, 'stockInventories']);
+    Route::get('/products/inventories/details', [CategoryManagementController::class, 'showStockInventory']);
+    Route::get('/products/inventories/full', [CategoryManagementController::class, 'showFullStockInventory']);
+    Route::post('/products/inventories/full', [CategoryManagementController::class, 'storeFullStockInventory']);
+    Route::put('/products/inventories/full', [CategoryManagementController::class, 'updateFullStockInventory']);
+    Route::get('/products/stocks', [CategoryManagementController::class, 'productStocksByWarehouse']);
     Route::put('/products', [CategoryManagementController::class, 'updateProduct']);
     Route::post('/products/prices', [CategoryManagementController::class, 'updateProductPrices']);
     Route::put('/products/prices', [CategoryManagementController::class, 'updateProductPrices']);

@@ -19,11 +19,14 @@ import { PackagingReportsPage } from "../features/admin/PackagingReportsPage";
 import { CategoryDetailsPage } from "../features/admin/CategoryDetailsPage";
 import { ProductManagerPage } from "../features/admin/ProductManagerPage";
 import { ProductsPage } from "../features/admin/ProductsPage";
+import { StockInventoriesPage } from "../features/admin/StockInventoriesPage";
+import { StockMovementsPage } from "../features/admin/StockMovementsPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
 import { AuditLogsPage } from "../features/admin/AuditLogsPage";
 import { LoginPage } from "../features/auth/LoginPage";
 import { AdminSectionPage } from "../features/admin/AdminSectionPage";
+import { stockManagementSections } from "./stockManagementSections";
 
 export const router = createBrowserRouter([
     {
@@ -93,6 +96,27 @@ export const router = createBrowserRouter([
             {
                 path: "emballages",
                 element: <PackagingsPage />,
+            },
+            {
+                path: "stocks",
+                children: [
+                    { index: true, element: <Navigate to="dashboard" replace /> },
+                    {
+                        path: "inventories/new",
+                        element: <Navigate to="/admin/stocks/inventories" replace />,
+                    },
+                    ...stockManagementSections.map(({ path, label, productTab, instructions, showWarehouseStock }) => {
+                        if (path === "movements") return { path, element: <StockMovementsPage /> };
+                        if (path === "inventories") return { path, element: <StockInventoriesPage /> };
+
+                        return {
+                            path,
+                            element: productTab
+                                ? <ProductsPage key={path} title={label} managementTab={productTab} instructions={instructions} showWarehouseStock={showWarehouseStock} />
+                                : <AdminSectionPage title={label} />,
+                        };
+                    }),
+                ],
             },
             {
                 path: "packaging/dashboard",

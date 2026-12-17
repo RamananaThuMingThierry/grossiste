@@ -25,6 +25,10 @@ class ProductStockInventoryManagementTest extends TestCase
 
     private const string Endpoint = '/api/admin/categories/products/inventories';
 
+    private const string FullEndpoint = self::Endpoint.'/full';
+
+    private const string DetailsEndpoint = self::Endpoint.'/details';
+
     public function test_validation_applies_the_product_count_once_and_records_the_linked_movement(): void
     {
         [$actor, $product, $warehouse] = $this->inventoryContext();
@@ -149,6 +153,173 @@ class ProductStockInventoryManagementTest extends TestCase
         $this->putJson(self::Endpoint, [...$target, 'action' => 'start', 'product_encrypted_id' => $otherProduct->encrypted_id])->assertNotFound();
         $this->actingAs($viewer)->putJson(self::Endpoint, [...$target, 'action' => 'start'])->assertForbidden();
         $this->assertDatabaseHas('stock_inventories', ['status' => 'DRAFT']);
+    }
+
+    public function test_inventory_list_paginates_inventories_and_loads_item_quantities_in_details(): void
+    {
+        [$actor, $product, $warehouse] = $this->inventoryContext();
+        $this->stock($product, $warehouse);
+        $this->actingAs($actor);
+        $target = $this->createInventory($product, $warehouse);
+        $this->putJson(self::Endpoint, [...$target, 'action' => 'start'])->assertOk();
+        $this->putJson(self::Endpoint, [...$target, 'action' => 'submit', 'counted_quantity' => '12.5', 'damaged_quantity' => '1'])->assertOk();
+
+        $archivedProduct = $product->replicate();
+        $archivedProduct->fill(['code' => 'JUS-02', 'name' => 'Jus d’orange', 'slug' => 'jus-02'])->save();
+        $secondary = Warehouse::query()->create(['code' => 'SECOND', 'name' => 'Dépôt secondaire']);
+        $fullInventory = StockInventory::query()->create([
+            'reference' => 'INV-COMPLET',
+            'warehouse_id' => $secondary->id,
+            'inventory_date' => '2026-12-18',
+            'created_by' => $actor->id,
+        ]);
+        $fullInventory->items()->create(['product_id' => $product->id]);
+        $fullInventory->items()->create(['product_id' => $archivedProduct->id]);
+        $archivedProduct->delete();
+        $secondary->delete();
+
+        $list = $this->getJson(self::Endpoint)->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.reference', 'INV-COMPLET')
+            ->assertJsonPath('data.0.warehouse.code', 'SECOND')
+            ->assertJsonMissingPath('data.0.product')
+            ->assertJsonMissingPath('data.0.items')
+            ->assertJsonMissingPath('data.1.expected_quantity')
+            ->assertJsonPath('data.1.inventory_date', '2026-12-16')
+            ->assertJsonPath('data.1.status', 'PENDING_VALIDATION')
+            ->assertJsonCount(2, 'filter_options.warehouses');
+
+        $this->getJson(self::Endpoint.'?warehouse_code=SECOND&status=DRAFT&date_from=2026-12-18&date_to=2026-12-18&search=JUS-02')
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.reference', 'INV-COMPLET');
+        $this->getJson(self::Endpoint.'?warehouse_code=SECOND&status=PENDING_VALIDATION')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->getJson(self::Endpoint.'?warehouse_code=DEPOT&date_to=2026-12-15')->assertOk()->assertJsonPath('meta.total', 0);
+
+        $this->getJson(self::DetailsEndpoint.'?'.http_build_query(['inventory_encrypted_id' => $list->json('data.0.inventory_encrypted_id')]))
+            ->assertOk()->assertJsonPath('inventory.reference', 'INV-COMPLET')
+            ->assertJsonCount(2, 'inventory.items')
+            ->assertJsonPath('inventory.items.0.product.code', 'JUS-01')
+            ->assertJsonPath('inventory.items.1.product.code', 'JUS-02')
+            ->assertJsonPath('inventory.items.1.expected_quantity', '0.000000')
+            ->assertJsonPath('inventory.items.1.counted_quantity', null)
+            ->assertJsonPath('inventory.items.1.variance', null)
+            ->assertJsonPath('entry', null);
+
+        $detail = $this->getJson(self::DetailsEndpoint.'?'.http_build_query(['inventory_encrypted_id' => $list->json('data.1.inventory_encrypted_id')]))
+            ->assertOk()
+            ->assertJsonPath('entry.product.name', 'Jus de mangue')
+            ->assertJsonPath('entry.expected_quantity', '18.500001')
+            ->assertJsonPath('entry.counted_quantity', '12.500000')
+            ->assertJsonPath('entry.variance', '-6.000001');
+
+        $this->putJson(self::Endpoint, [
+            'product_encrypted_id' => $detail->json('entry.product.encrypted_id'),
+            'inventory_encrypted_id' => $detail->json('entry.inventory_encrypted_id'),
+            'action' => 'validate',
+        ])->assertOk()->assertJsonPath('inventory.status', 'VALIDATED');
+    }
+
+    public function test_inventory_list_preserves_inventory_permissions_and_validates_filters(): void
+    {
+        $viewer = User::factory()->create();
+        $viewer->givePermissionTo(Permission::findOrCreate('categories.view', 'web'));
+
+        $this->getJson(self::Endpoint)->assertUnauthorized();
+        $this->getJson(self::DetailsEndpoint)->assertUnauthorized();
+        $this->actingAs($viewer)->getJson(self::Endpoint)->assertForbidden();
+        $this->getJson(self::DetailsEndpoint)->assertForbidden();
+
+        $viewer->givePermissionTo(Permission::findOrCreate('categories.update', 'web'));
+        $this->getJson(self::Endpoint.'?status=INCONNU&date_from=2026-12-18&date_to=2026-12-16')->assertUnprocessable()
+            ->assertJsonValidationErrors(['status', 'date_to']);
+    }
+
+    public function test_full_inventory_counts_all_tracked_products_in_one_warehouse_and_applies_stock_once(): void
+    {
+        [$actor, $product, $warehouse] = $this->inventoryContext();
+        $stock = $this->stock($product, $warehouse);
+        $otherWarehouse = Warehouse::query()->create(['code' => 'SECOND', 'name' => 'Dépôt secondaire']);
+        $otherStock = $this->stock($product, $otherWarehouse);
+        $uninitialized = $product->replicate();
+        $uninitialized->fill(['code' => 'JUS-02', 'slug' => 'jus-02'])->save();
+        $untracked = $product->replicate();
+        $untracked->fill(['code' => 'JUS-03', 'slug' => 'jus-03', 'track_stock' => false])->save();
+        $archived = $product->replicate();
+        $archived->fill(['code' => 'JUS-04', 'slug' => 'jus-04'])->save();
+        $archived->delete();
+
+        $created = $this->actingAs($actor)->postJson(self::FullEndpoint, [
+            'warehouse_encrypted_id' => $warehouse->encrypted_id,
+            'inventory_date' => '2026-12-16',
+        ])->assertCreated()->assertJsonPath('inventory.status', 'IN_PROGRESS')
+            ->assertJsonCount(2, 'inventory.items')
+            ->assertJsonPath('inventory.items.0.product.code', 'JUS-01')
+            ->assertJsonPath('inventory.items.0.expected_quantity', '18.500001')
+            ->assertJsonPath('inventory.items.1.product.code', 'JUS-02')
+            ->assertJsonPath('inventory.items.1.expected_quantity', '0.000000');
+        $inventoryId = ['inventory_encrypted_id' => $created->json('inventory.inventory_encrypted_id')];
+        $first = ['id' => $created->json('inventory.items.0.id'), 'counted_quantity' => '12.5', 'damaged_quantity' => '2'];
+        $second = ['id' => $created->json('inventory.items.1.id'), 'counted_quantity' => '3', 'damaged_quantity' => '0'];
+
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'submit', 'counts' => [$first]])
+            ->assertUnprocessable()->assertJsonValidationErrors('counted_quantity');
+        $this->getJson(self::FullEndpoint.'?'.http_build_query($inventoryId))->assertOk()
+            ->assertJsonPath('inventory.items.0.counted_quantity', null);
+
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'count', 'counts' => [$first]])->assertOk()
+            ->assertJsonPath('inventory.items.0.counted_quantity', '12.500000')
+            ->assertJsonPath('inventory.items.1.counted_quantity', null);
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'count', 'counts' => [[...$second, 'id' => 99999]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('counts');
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'submit', 'counts' => [$second]])->assertOk()
+            ->assertJsonPath('inventory.status', 'PENDING_VALIDATION');
+        $this->assertDatabaseEmpty('stock_movements');
+
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'validate'])->assertOk()->assertJsonPath('inventory.status', 'VALIDATED');
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'validate'])->assertOk();
+
+        $inventory = StockInventory::query()->sole();
+        $this->assertSame('FULL', $inventory->type);
+        $this->assertSame('12.500000', $stock->refresh()->quantity);
+        $this->assertSame('2.000000', $stock->damaged_quantity);
+        $this->assertSame('18.500001', $otherStock->refresh()->quantity);
+        $this->assertDatabaseHas('stocks', ['product_id' => $uninitialized->id, 'warehouse_id' => $warehouse->id, 'quantity' => 3]);
+        $this->assertDatabaseCount('stock_movements', 2);
+        $this->assertDatabaseCount('stock_adjustments', 2);
+        $this->assertActivityOnce('stock_inventories.create', $inventory, $actor);
+
+        foreach ($inventory->items as $item) {
+            $this->assertActivityOnce('stock_inventory_items.create', $item, $actor);
+            $this->assertActivityOnce('stock_inventory_items.update', $item, $actor);
+        }
+    }
+
+    public function test_full_inventory_validation_rolls_back_all_products_on_a_stock_conflict(): void
+    {
+        [$actor, $product, $warehouse] = $this->inventoryContext();
+        $stock = $this->stock($product, $warehouse);
+        $secondProduct = $product->replicate();
+        $secondProduct->fill(['code' => 'JUS-02', 'slug' => 'jus-02'])->save();
+        $secondStock = $this->stock($secondProduct, $warehouse);
+
+        $created = $this->actingAs($actor)->postJson(self::FullEndpoint, [
+            'warehouse_encrypted_id' => $warehouse->encrypted_id,
+            'inventory_date' => '2026-12-16',
+        ])->assertCreated();
+        $inventoryId = ['inventory_encrypted_id' => $created->json('inventory.inventory_encrypted_id')];
+        $counts = array_map(fn (array $item): array => ['id' => $item['id'], 'counted_quantity' => '9', 'damaged_quantity' => '1'], $created->json('inventory.items'));
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'submit', 'counts' => $counts])->assertOk();
+        $secondStock->update(['quantity' => 10]);
+
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'validate'])->assertConflict();
+
+        $this->assertSame('18.500001', $stock->refresh()->quantity);
+        $this->assertDatabaseEmpty('stock_movements');
+        $this->assertDatabaseEmpty('stock_adjustments');
+        $this->putJson(self::FullEndpoint, [...$inventoryId, 'action' => 'recount'])->assertOk()
+            ->assertJsonPath('inventory.status', 'IN_PROGRESS')
+            ->assertJsonPath('inventory.items.0.counted_quantity', null)
+            ->assertJsonPath('inventory.items.1.expected_quantity', '10.000000');
     }
 
     /** @return array{User, Product, Warehouse} */
