@@ -20,6 +20,9 @@ import { CategoryDetailsPage } from "../features/admin/CategoryDetailsPage";
 import { ProductManagerPage } from "../features/admin/ProductManagerPage";
 import { ProductsPage } from "../features/admin/ProductsPage";
 import { StockInventoriesPage } from "../features/admin/StockInventoriesPage";
+import { StockAdjustmentsPage } from "../features/admin/StockAdjustmentsPage";
+import { StockAlertsPage } from "../features/admin/StockAlertsPage";
+import { StockReportsPage } from "../features/admin/StockReportsPage";
 import { StockMovementsPage } from "../features/admin/StockMovementsPage";
 import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
@@ -108,6 +111,9 @@ export const router = createBrowserRouter([
                     ...stockManagementSections.map(({ path, label, productTab, instructions, showWarehouseStock }) => {
                         if (path === "movements") return { path, element: <StockMovementsPage /> };
                         if (path === "inventories") return { path, element: <StockInventoriesPage /> };
+                        if (path === "adjustments") return { path, element: <StockAdjustmentsPage /> };
+                        if (path === "alerts") return { path, element: <StockAlertsPage /> };
+                        if (path === "reports") return { path, element: <StockReportsPage /> };
 
                         return {
                             path,

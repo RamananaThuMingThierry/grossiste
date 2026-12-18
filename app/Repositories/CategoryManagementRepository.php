@@ -577,6 +577,13 @@ class CategoryManagementRepository implements CategoryManagementInterface
         ), 3);
     }
 
+    public function withLockedTrackedProductsForAdjustment(Closure $operation): StockAdjustment
+    {
+        return DB::transaction(fn (): StockAdjustment => $operation(
+            Product::query()->where('track_stock', true)->orderBy('id')->lockForUpdate()->get(['id', 'code', 'name', 'track_stock']),
+        ), 3);
+    }
+
     public function withLockedFullStockInventory(int $inventoryId, Closure $operation): StockInventory
     {
         return DB::transaction(function () use ($inventoryId, $operation): StockInventory {
@@ -678,6 +685,73 @@ class CategoryManagementRepository implements CategoryManagementInterface
     {
         $item->adjustment->save();
         $item->save();
+    }
+
+    public function withLockedFullStockAdjustment(int $adjustmentId, Closure $operation): StockAdjustment
+    {
+        return DB::transaction(function () use ($adjustmentId, $operation): StockAdjustment {
+            $productIds = StockAdjustmentItem::query()->where('stock_adjustment_id', $adjustmentId)->orderBy('product_id')->pluck('product_id');
+            Product::withTrashed()->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get(['id']);
+            $adjustment = StockAdjustment::query()->whereNull('stock_inventory_id')->withCount('items')
+                ->lockForUpdate()->findOrFail($adjustmentId);
+            $adjustment->load(['warehouse:id,code,name,is_active,deleted_at', 'items' => fn (HasMany $items): HasMany => $items->orderBy('product_id'), 'items.product:id,base_unit_id,code,name,track_stock,deleted_at', 'items.product.baseUnit:id,name']);
+
+            return $operation($adjustment);
+        }, 3);
+    }
+
+    public function fullStockAdjustment(int $adjustmentId): StockAdjustment
+    {
+        return StockAdjustment::query()->whereNull('stock_inventory_id')->withCount('items')
+            ->with(['warehouse:id,code,name,is_active,deleted_at', 'items' => fn (HasMany $items): HasMany => $items->orderBy('product_id'), 'items.product:id,base_unit_id,code,name,track_stock,deleted_at', 'items.product.baseUnit:id,name'])
+            ->findOrFail($adjustmentId);
+    }
+
+    public function createFullStockAdjustment(array $attributes, array $items): StockAdjustment
+    {
+        $adjustment = StockAdjustment::query()->create($attributes);
+        $adjustment->items()->createMany($items);
+
+        return $adjustment->loadCount('items')->load(['warehouse:id,code,name,is_active,deleted_at', 'items' => fn (HasMany $query): HasMany => $query->orderBy('product_id'), 'items.product:id,base_unit_id,code,name,track_stock,deleted_at', 'items.product.baseUnit:id,name']);
+    }
+
+    public function saveFullStockAdjustment(StockAdjustment $adjustment): void
+    {
+        $adjustment->save();
+        foreach ($adjustment->items as $item) {
+            if ($item->isDirty()) {
+                $item->save();
+            }
+        }
+    }
+
+    public function fullStockAdjustmentWarehouses(): Collection
+    {
+        return Warehouse::query()->where('is_active', true)->orderByDesc('is_main')->orderBy('name')->orderBy('id')->get(['id', 'code', 'name']);
+    }
+
+    public function trackedProductsForWarehouse(int $warehouseId): Collection
+    {
+        return Product::query()->where('track_stock', true)->with(['baseUnit:id,name', 'stocks' => fn (HasMany $stocks): HasMany => $stocks->where('warehouse_id', $warehouseId)])
+            ->orderBy('name')->orderBy('id')->get(['id', 'base_unit_id', 'code', 'name', 'track_stock']);
+    }
+
+    public function paginateFullStockAdjustments(array $filters, int $perPage): LengthAwarePaginator
+    {
+        return StockAdjustment::query()->whereNull('stock_inventory_id')->withCount('items')
+            ->with(['warehouse:id,code,name,is_active,deleted_at'])
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status): Builder => $query->where('status', $status))
+            ->when($filters['warehouse_code'] ?? null, fn (Builder $query, string $code): Builder => $query->whereHas('warehouse', fn (Builder $warehouse): Builder => $warehouse->where('code', $code)))
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $pattern = "%{$search}%";
+                $query->where(function (Builder $query) use ($pattern): void {
+                    $query->where('reference', 'like', $pattern)->orWhere('reason', 'like', $pattern)
+                        ->orWhereHas('items.product', fn (Builder $product): Builder => $product->where('name', 'like', $pattern)->orWhere('code', 'like', $pattern));
+                });
+            })
+            ->when($filters['date_from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('adjustment_date', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('adjustment_date', '<=', $date))
+            ->latest('adjustment_date')->latest('id')->paginate($perPage);
     }
 
     public function productMovements(int $productId, int $page, ?int $stockId = null, ?int $perPage = null, ?string $search = null): Paginator

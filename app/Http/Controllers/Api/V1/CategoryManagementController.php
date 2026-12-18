@@ -13,18 +13,22 @@ use App\Http\Requests\CategoryManagement\DeleteCategoryRequest;
 use App\Http\Requests\CategoryManagement\DeleteProductImageRequest;
 use App\Http\Requests\CategoryManagement\DeleteProductPackagingRequest;
 use App\Http\Requests\CategoryManagement\DeleteProductUnitRequest;
+use App\Http\Requests\CategoryManagement\FullStockAdjustmentProductsRequest;
 use App\Http\Requests\CategoryManagement\ManageCategoryProductRequest;
 use App\Http\Requests\CategoryManagement\ProductCatalogueIndexRequest;
 use App\Http\Requests\CategoryManagement\ProductStockCatalogueIndexRequest;
 use App\Http\Requests\CategoryManagement\RestoreCategoryRequest;
 use App\Http\Requests\CategoryManagement\SaveCategoryProductRequest;
+use App\Http\Requests\CategoryManagement\SaveFullStockAdjustmentRequest;
 use App\Http\Requests\CategoryManagement\SaveProductBarcodeRequest;
 use App\Http\Requests\CategoryManagement\SaveProductImageRequest;
 use App\Http\Requests\CategoryManagement\SaveProductPackagingRequest;
 use App\Http\Requests\CategoryManagement\SaveProductStockAdjustmentRequest;
 use App\Http\Requests\CategoryManagement\SaveProductStockRequest;
 use App\Http\Requests\CategoryManagement\SaveProductUnitRequest;
+use App\Http\Requests\CategoryManagement\ShowFullStockAdjustmentRequest;
 use App\Http\Requests\CategoryManagement\ShowStockInventoryRequest;
+use App\Http\Requests\CategoryManagement\StockAdjustmentIndexRequest;
 use App\Http\Requests\CategoryManagement\StockInventoryIndexRequest;
 use App\Http\Requests\CategoryManagement\StockMovementIndexRequest;
 use App\Http\Requests\CategoryManagement\StoreFullStockInventoryRequest;
@@ -42,10 +46,12 @@ use App\Models\ProductPrice;
 use App\Models\ProductPriceHistory;
 use App\Models\ProductUnit;
 use App\Models\Stock;
+use App\Models\StockAdjustment;
 use App\Models\StockAdjustmentItem;
 use App\Models\StockInventory;
 use App\Models\StockInventoryItem;
 use App\Models\StockMovement;
+use App\Models\Warehouse;
 use App\Services\CategoryManagementService;
 use App\Services\ProductStockAdjustmentService;
 use App\Services\ProductStockInventoryService;
@@ -189,6 +195,55 @@ class CategoryManagementController extends Controller
             'filter_options' => $filterOptions,
             'creation_warehouses' => $service->productWarehouseOptions(),
         ]);
+    }
+
+    public function fullStockAdjustments(StockAdjustmentIndexRequest $request, ProductStockAdjustmentService $service): JsonResponse
+    {
+        $result = $service->fullAdjustmentsIndex($request->safe()->except(['page', 'per_page']), (int) ($request->validated('per_page') ?? 10));
+        $adjustments = $result['adjustments'];
+
+        return response()->json([
+            'data' => $adjustments->getCollection()->map(fn (StockAdjustment $adjustment): array => $this->fullStockAdjustmentSummary($adjustment))->all(),
+            'meta' => ['current_page' => $adjustments->currentPage(), 'last_page' => $adjustments->lastPage(), 'total' => $adjustments->total()],
+            'filter_options' => ['warehouses' => $result['warehouses']->map(fn (Warehouse $warehouse): array => $warehouse->only(['code', 'name']))->all()],
+            'creation_warehouses' => $result['warehouses']->map(fn (Warehouse $warehouse): array => [...$warehouse->only(['code', 'name']), 'encrypted_id' => $warehouse->encrypted_id])->all(),
+        ]);
+    }
+
+    public function showFullStockAdjustment(ShowFullStockAdjustmentRequest $request, ProductStockAdjustmentService $service): JsonResponse
+    {
+        return response()->json(['adjustment' => $this->fullStockAdjustmentPayload($service->fullAdjustmentDetails($request->validated('adjustment_encrypted_id')))]);
+    }
+
+    public function fullStockAdjustmentProducts(FullStockAdjustmentProductsRequest $request, ProductStockAdjustmentService $service): JsonResponse
+    {
+        $products = $service->fullAdjustmentProducts($request->validated('warehouse_encrypted_id'));
+
+        return response()->json(['products' => $products->map(fn (Product $product): array => [
+            'product_encrypted_id' => $product->encrypted_id,
+            ...$product->only(['code', 'name']),
+            'base_unit' => $product->baseUnit?->name,
+            'quantity_before' => $product->stocks->first()?->quantity ?? '0.000000',
+        ])->all()]);
+    }
+
+    public function saveFullStockAdjustment(SaveFullStockAdjustmentRequest $request, ProductStockAdjustmentService $service): JsonResponse
+    {
+        $data = $request->validated();
+        if ($request->isMethod('POST')) {
+            $adjustment = $service->createFull($data, $request->user()->id);
+
+            return response()->json(['adjustment' => $this->fullStockAdjustmentPayload($adjustment), 'message' => 'Ajustement groupé créé.'], 201);
+        }
+
+        $adjustment = $service->updateFull($data, $request->user()->id);
+        $message = match ($data['action']) {
+            'edit' => 'Brouillon enregistré.', 'submit' => 'Ajustement soumis à validation.',
+            'reopen' => 'Ajustement remis en brouillon.', 'validate' => 'Ajustement validé et stock mis à jour.',
+            'cancel' => 'Ajustement annulé.',
+        };
+
+        return response()->json(['adjustment' => $this->fullStockAdjustmentPayload($adjustment), 'message' => $message]);
     }
 
     public function showStockInventory(ShowStockInventoryRequest $request, ProductStockInventoryService $service): JsonResponse
@@ -800,6 +855,39 @@ class CategoryManagementController extends Controller
             'validated_at' => $adjustment->validated_at?->toIso8601String(),
             'item_reason' => $item->reason,
             'item_notes' => $item->notes,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function fullStockAdjustmentSummary(StockAdjustment $adjustment): array
+    {
+        return [
+            ...$adjustment->only(['reference', 'reason', 'notes', 'cancellation_reason']),
+            'adjustment_encrypted_id' => $adjustment->encrypted_id,
+            'adjustment_date' => $adjustment->adjustment_date->toDateString(),
+            'type' => $adjustment->type->value,
+            'type_label' => $adjustment->type->label(),
+            'status' => $adjustment->status->value,
+            'status_label' => $adjustment->status->label(),
+            'warehouse' => $adjustment->warehouse?->only(['code', 'name']),
+            'warehouse_available' => $adjustment->warehouse?->is_active && ! $adjustment->warehouse?->trashed(),
+            'items_count' => (int) $adjustment->items_count,
+            'can_manage' => true,
+            'validated_at' => $adjustment->validated_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function fullStockAdjustmentPayload(StockAdjustment $adjustment): array
+    {
+        return [
+            ...$this->fullStockAdjustmentSummary($adjustment),
+            'items' => $adjustment->items->map(fn (StockAdjustmentItem $item): array => [
+                ...$item->only(['id', 'quantity_before', 'quantity_after', 'unit_cost']),
+                'variance' => (string) $item->variance(),
+                'product' => [...$item->product->only(['code', 'name']), 'track_stock' => $item->product->track_stock,
+                    'base_unit' => $item->product->baseUnit?->name, 'available' => ! $item->product->trashed()],
+            ])->all(),
         ];
     }
 }

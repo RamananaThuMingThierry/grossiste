@@ -13,6 +13,8 @@ use App\Models\StockAdjustmentItem;
 use App\Models\StockInventoryItem;
 use Brick\Math\BigDecimal;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +23,28 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 class ProductStockAdjustmentService
 {
     public function __construct(private CategoryManagementInterface $repository) {}
+
+    /** @param array<string, mixed> $filters @return array{adjustments: LengthAwarePaginator, warehouses: Collection} */
+    public function fullAdjustmentsIndex(array $filters, int $perPage): array
+    {
+        return ['adjustments' => $this->repository->paginateFullStockAdjustments($filters, $perPage), 'warehouses' => $this->repository->fullStockAdjustmentWarehouses()];
+    }
+
+    public function fullAdjustmentDetails(string $encryptedId): StockAdjustment
+    {
+        return $this->repository->fullStockAdjustment($this->decryptId($encryptedId, 'adjustment_encrypted_id'));
+    }
+
+    /** @return Collection<int, Product> */
+    public function fullAdjustmentProducts(string $warehouseEncryptedId): Collection
+    {
+        $warehouseId = $this->decryptId($warehouseEncryptedId, 'warehouse_encrypted_id');
+        if (! $this->repository->stockWarehouseIsActive($warehouseId)) {
+            throw ValidationException::withMessages(['warehouse_encrypted_id' => 'Sélectionnez un entrepôt actif.']);
+        }
+
+        return $this->repository->trackedProductsForWarehouse($warehouseId);
+    }
 
     /**
      * @param array{
@@ -55,6 +79,121 @@ class ProductStockAdjustmentService
                 'unit_cost' => $stock->average_cost ?? '0.00',
             ]);
         });
+    }
+
+    /** @param array{warehouse_encrypted_id: string, type: string, adjustment_date: string, reason: string, notes?: ?string, items: list<array{product_encrypted_id: string, quantity_after: numeric}>} $data */
+    public function createFull(array $data, int $actorId): StockAdjustment
+    {
+        $warehouseId = $this->decryptId($data['warehouse_encrypted_id'], 'warehouse_encrypted_id');
+        $type = StockAdjustmentType::from($data['type']);
+
+        return $this->repository->withLockedTrackedProductsForAdjustment(function (Collection $products) use ($data, $actorId, $warehouseId, $type): StockAdjustment {
+            if (! $this->repository->stockWarehouseIsActive($warehouseId)) {
+                throw ValidationException::withMessages(['warehouse_encrypted_id' => 'Sélectionnez un entrepôt actif.']);
+            }
+            if ($products->isEmpty()) {
+                throw ValidationException::withMessages(['items' => 'Aucun produit avec un suivi de stock actif.']);
+            }
+            $submitted = collect($data['items'])->keyBy(fn (array $item): int => $this->decryptId($item['product_encrypted_id'], 'items'));
+            if ($submitted->isEmpty() || $submitted->count() !== count($data['items']) || $submitted->keys()->contains(fn (int $id): bool => ! $products->contains('id', $id))) {
+                throw ValidationException::withMessages(['items' => 'Sélectionnez au moins un produit suivi en stock, sans doublon.']);
+            }
+            $selectedProducts = $products->whereIn('id', $submitted->keys());
+            $stocks = $this->repository->inventoryStocks($warehouseId, $selectedProducts->pluck('id')->all());
+            $items = $selectedProducts->map(function (Product $product) use ($submitted, $stocks, $type): array {
+                $stock = $stocks->get($product->id);
+                $before = $stock?->quantity ?? '0.000000';
+                $after = $submitted->get($product->id)['quantity_after'];
+                $this->requireQuantityChange($type, $before, $after);
+
+                return ['product_id' => $product->id, 'quantity_before' => $before, 'quantity_after' => $after, 'unit_cost' => $stock?->average_cost ?? '0.00'];
+            })->all();
+
+            return $this->repository->createFullStockAdjustment([
+                'reference' => 'ADJ-'.Str::ulid(), 'warehouse_id' => $warehouseId, 'type' => $type,
+                'status' => StockAdjustmentStatus::DRAFT, 'adjustment_date' => $data['adjustment_date'],
+                'reason' => $data['reason'], 'notes' => $data['notes'] ?? null, 'created_by' => $actorId,
+            ], $items);
+        });
+    }
+
+    /** @param array{adjustment_encrypted_id: string, action: string, items?: list<array{id: int, quantity_after: numeric}>, type?: string, adjustment_date?: string, reason?: string, notes?: ?string, cancellation_reason?: string} $data */
+    public function updateFull(array $data, int $actorId): StockAdjustment
+    {
+        $adjustmentId = $this->decryptId($data['adjustment_encrypted_id'], 'adjustment_encrypted_id');
+
+        return $this->repository->withLockedFullStockAdjustment($adjustmentId, function (StockAdjustment $adjustment) use ($data, $actorId): StockAdjustment {
+            $action = $data['action'];
+            if (($action === 'validate' && $adjustment->status === StockAdjustmentStatus::VALIDATED)
+                || ($action === 'cancel' && $adjustment->status === StockAdjustmentStatus::CANCELLED)) {
+                return $adjustment;
+            }
+            if ($action === 'cancel') {
+                $this->cancel($adjustment, $data['cancellation_reason'], $actorId);
+            } else {
+                if (! $this->repository->stockWarehouseIsActive($adjustment->warehouse_id)) {
+                    throw ValidationException::withMessages(['warehouse' => 'Cet entrepôt est indisponible pour l’ajustement.']);
+                }
+                $stocks = $this->repository->inventoryStocks($adjustment->warehouse_id, $adjustment->items->pluck('product_id')->all());
+                match ($action) {
+                    'edit', 'submit' => $this->saveFullDraft($adjustment, $stocks, $data),
+                    'reopen' => $this->reopenFull($adjustment, $stocks),
+                    'validate' => $this->applyFull($adjustment, $stocks, $actorId),
+                };
+            }
+            $this->repository->saveFullStockAdjustment($adjustment);
+
+            return $adjustment->loadCount('items');
+        });
+    }
+
+    private function saveFullDraft(StockAdjustment $adjustment, Collection $stocks, array $data): void
+    {
+        $this->requireStatus($adjustment, StockAdjustmentStatus::DRAFT);
+        $type = StockAdjustmentType::from($data['type']);
+        $changes = collect($data['items'])->keyBy('id');
+        if ($changes->count() !== $adjustment->items->count()) {
+            throw ValidationException::withMessages(['items' => 'Toutes les lignes doivent être renseignées.']);
+        }
+        foreach ($adjustment->items as $item) {
+            $stock = $stocks->get($item->product_id);
+            $before = $stock?->quantity ?? '0.000000';
+            $after = $changes->get($item->id)['quantity_after'] ?? null;
+            if ($after === null) {
+                throw ValidationException::withMessages(['items' => 'Une ligne de produit est manquante.']);
+            }
+            if ($data['action'] === 'submit' && $before !== $item->quantity_before) {
+                throw new ConflictHttpException('Le stock a changé. Enregistrez le brouillon pour actualiser les quantités avant de soumettre.');
+            }
+            $this->requireQuantityChange($type, $before, $after);
+            $item->fill(['quantity_before' => $before, 'quantity_after' => $after, 'unit_cost' => $stock?->average_cost ?? '0.00']);
+        }
+        $adjustment->fill(['type' => $type, 'adjustment_date' => $data['adjustment_date'], 'reason' => $data['reason'], 'notes' => $data['notes'] ?? null,
+            'status' => $data['action'] === 'submit' ? StockAdjustmentStatus::PENDING_VALIDATION : StockAdjustmentStatus::DRAFT]);
+    }
+
+    private function reopenFull(StockAdjustment $adjustment, Collection $stocks): void
+    {
+        $this->requireStatus($adjustment, StockAdjustmentStatus::PENDING_VALIDATION);
+        $adjustment->status = StockAdjustmentStatus::DRAFT;
+        foreach ($adjustment->items as $item) {
+            $stock = $stocks->get($item->product_id);
+            $item->quantity_before = $stock?->quantity ?? '0.000000';
+            $item->unit_cost = $stock?->average_cost ?? '0.00';
+        }
+    }
+
+    private function applyFull(StockAdjustment $adjustment, Collection $stocks, int $actorId): void
+    {
+        $this->requireStatus($adjustment, StockAdjustmentStatus::PENDING_VALIDATION);
+        foreach ($adjustment->items as $item) {
+            $product = $item->product;
+            if ($product->trashed() || ! $product->track_stock) {
+                throw ValidationException::withMessages(['items' => 'Le produit '.$product->code.' ne peut plus être ajusté.']);
+            }
+            $item->setRelation('adjustment', $adjustment);
+            $this->applyAdjustment($item, $stocks->get($item->product_id) ?? new Stock(['product_id' => $item->product_id, 'warehouse_id' => $adjustment->warehouse_id]), $actorId);
+        }
     }
 
     /**

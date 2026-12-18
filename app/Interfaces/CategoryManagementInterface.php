@@ -13,6 +13,7 @@ use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
 use App\Models\Stock;
+use App\Models\StockAdjustment;
 use App\Models\StockAdjustmentItem;
 use App\Models\StockInventory;
 use App\Models\StockInventoryItem;
@@ -164,6 +165,9 @@ interface CategoryManagementInterface
     /** @param Closure(Collection<int, Product>): StockInventory $operation */
     public function withLockedTrackedProducts(Closure $operation): StockInventory;
 
+    /** @param Closure(Collection<int, Product>): StockAdjustment $operation */
+    public function withLockedTrackedProductsForAdjustment(Closure $operation): StockAdjustment;
+
     /** @param Closure(StockInventory): StockInventory $operation */
     public function withLockedFullStockInventory(int $inventoryId, Closure $operation): StockInventory;
 
@@ -197,6 +201,25 @@ interface CategoryManagementInterface
     public function createProductStockAdjustment(array $adjustmentAttributes, array $itemAttributes): StockAdjustmentItem;
 
     public function saveProductStockAdjustment(StockAdjustmentItem $item): void;
+
+    /** @param Closure(StockAdjustment): StockAdjustment $operation */
+    public function withLockedFullStockAdjustment(int $adjustmentId, Closure $operation): StockAdjustment;
+
+    public function fullStockAdjustment(int $adjustmentId): StockAdjustment;
+
+    /** @param array<string, mixed> $attributes @param list<array<string, mixed>> $items */
+    public function createFullStockAdjustment(array $attributes, array $items): StockAdjustment;
+
+    public function saveFullStockAdjustment(StockAdjustment $adjustment): void;
+
+    /** @return Collection<int, Warehouse> */
+    public function fullStockAdjustmentWarehouses(): Collection;
+
+    /** @return Collection<int, Product> */
+    public function trackedProductsForWarehouse(int $warehouseId): Collection;
+
+    /** @param array<string, mixed> $filters */
+    public function paginateFullStockAdjustments(array $filters, int $perPage): LengthAwarePaginator;
 
     public function productMovements(int $productId, int $page, ?int $stockId = null, ?int $perPage = null, ?string $search = null): Paginator;
 

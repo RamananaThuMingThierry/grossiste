@@ -26,6 +26,11 @@ class StockAdjustmentItem extends Model
         return $this->belongsTo(StockAdjustment::class, 'stock_adjustment_id');
     }
 
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class)->withTrashed();
+    }
+
     public function variance(): BigDecimal
     {
         return BigDecimal::of($this->quantity_after)->minus($this->quantity_before);
