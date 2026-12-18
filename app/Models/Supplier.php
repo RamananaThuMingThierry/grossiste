@@ -46,6 +46,26 @@ class Supplier extends Model
         return $this->hasMany(GoodsReceipt::class);
     }
 
+    public function supplierInvoices(): HasMany
+    {
+        return $this->hasMany(SupplierInvoice::class);
+    }
+
+    public function supplierPayments(): HasMany
+    {
+        return $this->hasMany(SupplierPayment::class);
+    }
+
+    public function supplierReturns(): HasMany
+    {
+        return $this->hasMany(SupplierReturn::class);
+    }
+
+    public function supplierCreditNotes(): HasMany
+    {
+        return $this->hasMany(SupplierCreditNote::class);
+    }
+
     public function primaryContact(): HasOne
     {
         return $this->hasOne(SupplierContact::class)->where('is_primary', true);

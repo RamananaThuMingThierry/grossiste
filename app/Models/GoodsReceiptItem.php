@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GoodsReceiptItem extends Model
 {
@@ -48,5 +49,10 @@ class GoodsReceiptItem extends Model
     public function productUnit(): BelongsTo
     {
         return $this->belongsTo(ProductUnit::class)->withTrashed();
+    }
+
+    public function supplierReturnItems(): HasMany
+    {
+        return $this->hasMany(SupplierReturnItem::class);
     }
 }

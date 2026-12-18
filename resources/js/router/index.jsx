@@ -33,8 +33,18 @@ import { SuppliersPage } from "../features/admin/SuppliersPage";
 import { SupplierDetailsPage } from "../features/admin/SupplierDetailsPage";
 import { PurchaseOrdersPage } from "../features/admin/PurchaseOrdersPage";
 import { PurchaseOrderFormPage } from "../features/admin/PurchaseOrderFormPage";
+import { PurchaseDashboardPage } from "../features/admin/PurchaseDashboardPage";
 import { GoodsReceiptsPage } from "../features/admin/GoodsReceiptsPage";
 import { GoodsReceiptFormPage } from "../features/admin/GoodsReceiptFormPage";
+import { SupplierInvoicesPage } from "../features/admin/SupplierInvoicesPage";
+import { SupplierInvoiceFormPage } from "../features/admin/SupplierInvoiceFormPage";
+import { SupplierPaymentsPage } from "../features/admin/SupplierPaymentsPage";
+import { SupplierPaymentFormPage } from "../features/admin/SupplierPaymentFormPage";
+import { SupplierReturnsPage } from "../features/admin/SupplierReturnsPage";
+import { SupplierReturnFormPage } from "../features/admin/SupplierReturnFormPage";
+import { SupplierCreditNotesPage } from "../features/admin/SupplierCreditNotesPage";
+import { SupplierCreditNoteFormPage } from "../features/admin/SupplierCreditNoteFormPage";
+import { SupplierReportsPage } from "../features/admin/SupplierReportsPage";
 import { stockManagementSections } from "./stockManagementSections";
 
 export const router = createBrowserRouter([
@@ -162,7 +172,7 @@ export const router = createBrowserRouter([
                 path: "purchases",
                 children: [
                     { index: true, element: <Navigate to="/admin/purchases/dashboard" replace /> },
-                    { path: "dashboard", element: <AdminSectionPage title="Achats et fournisseurs · Tableau de bord" /> },
+                    { path: "dashboard", element: <PurchaseDashboardPage /> },
                     { path: "suppliers/details", element: <SupplierDetailsPage /> },
                     { path: "suppliers", element: <SuppliersPage /> },
                     { path: "orders", element: <PurchaseOrdersPage /> },
@@ -171,11 +181,19 @@ export const router = createBrowserRouter([
                     { path: "receipts", element: <GoodsReceiptsPage /> },
                     { path: "receipts/new", element: <GoodsReceiptFormPage /> },
                     { path: "receipts/edit", element: <GoodsReceiptFormPage /> },
-                    { path: "invoices", element: <AdminSectionPage title="Factures fournisseurs" /> },
-                    { path: "payments", element: <AdminSectionPage title="Règlements fournisseurs" /> },
-                    { path: "returns", element: <AdminSectionPage title="Retours fournisseurs" /> },
-                    { path: "credit-notes", element: <AdminSectionPage title="Avoirs fournisseurs" /> },
-                    { path: "reports", element: <AdminSectionPage title="Rapports fournisseurs" /> },
+                    { path: "invoices", element: <SupplierInvoicesPage /> },
+                    { path: "invoices/new", element: <SupplierInvoiceFormPage /> },
+                    { path: "invoices/edit", element: <SupplierInvoiceFormPage /> },
+                    { path: "payments", element: <SupplierPaymentsPage /> },
+                    { path: "payments/new", element: <SupplierPaymentFormPage /> },
+                    { path: "payments/edit", element: <SupplierPaymentFormPage /> },
+                    { path: "returns", element: <SupplierReturnsPage /> },
+                    { path: "returns/new", element: <SupplierReturnFormPage /> },
+                    { path: "returns/edit", element: <SupplierReturnFormPage /> },
+                    { path: "credit-notes", element: <SupplierCreditNotesPage /> },
+                    { path: "credit-notes/new", element: <SupplierCreditNoteFormPage /> },
+                    { path: "credit-notes/edit", element: <SupplierCreditNoteFormPage /> },
+                    { path: "reports", element: <SupplierReportsPage /> },
                 ],
             },
         ],

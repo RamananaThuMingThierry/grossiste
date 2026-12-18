@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PaymentMethodType;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PaymentMethod extends Model
@@ -34,7 +35,7 @@ class PaymentMethod extends Model
         ];
     }
 
-    public function supplierPayments()
+    public function supplierPayments(): HasMany
     {
         return $this->hasMany(SupplierPayment::class);
     }

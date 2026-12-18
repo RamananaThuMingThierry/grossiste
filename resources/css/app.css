@@ -12,6 +12,31 @@
     width: 100%;
 }
 
+.control {
+    display: block;
+    width: 100%;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    background-color: #fff;
+    padding: 0.5rem 0.75rem;
+    color: #0f172a;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.control:focus {
+    border-color: #047857;
+    box-shadow: 0 0 0 2px rgb(4 120 87 / 15%);
+}
+
+.control:disabled {
+    cursor: not-allowed;
+    background-color: #f1f5f9;
+    color: #64748b;
+}
+
 @keyframes spinner-grow {
     0% {
         transform: scale(0);

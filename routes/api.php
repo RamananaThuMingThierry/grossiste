@@ -16,13 +16,19 @@ use App\Http\Controllers\Api\V1\PackagingReportManagementController;
 use App\Http\Controllers\Api\V1\PackagingStockManagementController;
 use App\Http\Controllers\Api\V1\PackagingTypeManagementController;
 use App\Http\Controllers\Api\V1\PaymentMethodManagementController;
+use App\Http\Controllers\Api\V1\PurchaseDashboardManagementController;
 use App\Http\Controllers\Api\V1\PurchaseOrderManagementController;
 use App\Http\Controllers\Api\V1\StockAlertManagementController;
 use App\Http\Controllers\Api\V1\StockReportManagementController;
 use App\Http\Controllers\Api\V1\SupplierAddressManagementController;
 use App\Http\Controllers\Api\V1\SupplierContactManagementController;
+use App\Http\Controllers\Api\V1\SupplierCreditNoteManagementController;
 use App\Http\Controllers\Api\V1\SupplierDocumentManagementController;
+use App\Http\Controllers\Api\V1\SupplierInvoiceManagementController;
 use App\Http\Controllers\Api\V1\SupplierManagementController;
+use App\Http\Controllers\Api\V1\SupplierPaymentManagementController;
+use App\Http\Controllers\Api\V1\SupplierReportManagementController;
+use App\Http\Controllers\Api\V1\SupplierReturnManagementController;
 use App\Http\Controllers\Api\V1\UnitManagementController;
 use App\Http\Controllers\Api\V1\UserManagementController;
 use App\Http\Controllers\Api\V1\WarehouseManagementController;
@@ -62,6 +68,11 @@ Route::middleware('auth:sanctum')->prefix('admin/settings')->group(function (): 
         ->middleware('permission:payment_methods.update');
     Route::delete('/payment-methods', [PaymentMethodManagementController::class, 'destroy'])
         ->middleware('permission:payment_methods.delete');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/purchase-dashboard')->group(function (): void {
+    Route::get('/', [PurchaseDashboardManagementController::class, 'index'])
+        ->middleware('permission:purchase_orders.view');
 });
 
 Route::middleware('auth:sanctum')->prefix('admin/suppliers')->group(function (): void {
@@ -117,6 +128,49 @@ Route::middleware('auth:sanctum')->prefix('admin/goods-receipts')->group(functio
         ->middleware('permission:goods_receipts.create');
     Route::put('/', [GoodsReceiptManagementController::class, 'update'])
         ->middleware('permission:goods_receipts.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/supplier-invoices')->group(function (): void {
+    Route::get('/options', [SupplierInvoiceManagementController::class, 'options'])->middleware('permission:supplier_invoices.create|supplier_invoices.update');
+    Route::get('/purchase-order-items', [SupplierInvoiceManagementController::class, 'purchaseOrderItems'])->middleware('permission:supplier_invoices.create|supplier_invoices.update');
+    Route::get('/details', [SupplierInvoiceManagementController::class, 'details'])->middleware('permission:supplier_invoices.view');
+    Route::get('/pdf', [SupplierInvoiceManagementController::class, 'downloadPdf'])->middleware('permission:supplier_invoices.view');
+    Route::post('/validate', [SupplierInvoiceManagementController::class, 'validateInvoice'])->middleware('permission:supplier_invoices.validate');
+    Route::post('/cancel', [SupplierInvoiceManagementController::class, 'cancel'])->middleware('permission:supplier_invoices.cancel');
+    Route::get('/', [SupplierInvoiceManagementController::class, 'index'])->middleware('permission:supplier_invoices.view');
+    Route::post('/', [SupplierInvoiceManagementController::class, 'store'])->middleware('permission:supplier_invoices.create');
+    Route::put('/', [SupplierInvoiceManagementController::class, 'update'])->middleware('permission:supplier_invoices.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/supplier-payments')->group(function (): void {
+    Route::get('/options', [SupplierPaymentManagementController::class, 'options'])->middleware('permission:supplier_payments.create|supplier_payments.update');
+    Route::get('/details', [SupplierPaymentManagementController::class, 'details'])->middleware('permission:supplier_payments.view');
+    Route::post('/validate', [SupplierPaymentManagementController::class, 'validatePayment'])->middleware('permission:supplier_payments.validate');
+    Route::post('/cancel', [SupplierPaymentManagementController::class, 'cancel'])->middleware('permission:supplier_payments.cancel');
+    Route::get('/', [SupplierPaymentManagementController::class, 'index'])->middleware('permission:supplier_payments.view');
+    Route::post('/', [SupplierPaymentManagementController::class, 'store'])->middleware('permission:supplier_payments.create');
+    Route::put('/', [SupplierPaymentManagementController::class, 'update'])->middleware('permission:supplier_payments.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/supplier-returns')->group(function (): void {
+    Route::get('/options', [SupplierReturnManagementController::class, 'options'])->middleware('permission:supplier_returns.create|supplier_returns.update');
+    Route::get('/details', [SupplierReturnManagementController::class, 'details'])->middleware('permission:supplier_returns.view');
+    Route::get('/pdf', [SupplierReturnManagementController::class, 'downloadPdf'])->middleware('permission:supplier_returns.view');
+    Route::post('/verify', [SupplierReturnManagementController::class, 'verify'])->middleware('permission:supplier_returns.verify');
+    Route::post('/cancel', [SupplierReturnManagementController::class, 'cancel'])->middleware('permission:supplier_returns.cancel');
+    Route::get('/', [SupplierReturnManagementController::class, 'index'])->middleware('permission:supplier_returns.view');
+    Route::post('/', [SupplierReturnManagementController::class, 'store'])->middleware('permission:supplier_returns.create');
+    Route::put('/', [SupplierReturnManagementController::class, 'update'])->middleware('permission:supplier_returns.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/supplier-credit-notes')->group(function (): void {
+    Route::get('/options', [SupplierCreditNoteManagementController::class, 'options'])->middleware('permission:supplier_credit_notes.create|supplier_credit_notes.update');
+    Route::get('/details', [SupplierCreditNoteManagementController::class, 'details'])->middleware('permission:supplier_credit_notes.view');
+    Route::post('/validate', [SupplierCreditNoteManagementController::class, 'validateCreditNote'])->middleware('permission:supplier_credit_notes.validate');
+    Route::post('/cancel', [SupplierCreditNoteManagementController::class, 'cancel'])->middleware('permission:supplier_credit_notes.cancel');
+    Route::get('/', [SupplierCreditNoteManagementController::class, 'index'])->middleware('permission:supplier_credit_notes.view');
+    Route::post('/', [SupplierCreditNoteManagementController::class, 'store'])->middleware('permission:supplier_credit_notes.create');
+    Route::put('/', [SupplierCreditNoteManagementController::class, 'update'])->middleware('permission:supplier_credit_notes.update');
 });
 
 Route::middleware('auth:sanctum')->prefix('admin/users')->group(function (): void {
@@ -266,4 +320,11 @@ Route::middleware('auth:sanctum')->prefix('admin/packaging-reports')->group(func
 
 Route::middleware(['auth:sanctum', 'permission:audit_logs.view'])->prefix('admin/audit-logs')->group(function (): void {
     Route::get('/', [AuditLogController::class, 'index']);
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/supplier-reports')->group(function (): void {
+    Route::get('/', [SupplierReportManagementController::class, 'index'])
+        ->middleware('permission:reports.view');
+    Route::get('/export', [SupplierReportManagementController::class, 'export'])
+        ->middleware('permission:reports.export');
 });

@@ -54,4 +54,9 @@ class Warehouse extends Model
     {
         return $this->hasMany(GoodsReceipt::class);
     }
+
+    public function supplierReturns(): HasMany
+    {
+        return $this->hasMany(SupplierReturn::class);
+    }
 }

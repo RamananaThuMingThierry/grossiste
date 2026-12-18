@@ -99,6 +99,34 @@ enum PermissionEnum: string
     case GoodsReceiptsVerify = 'goods_receipts.verify';
     case GoodsReceiptsCancel = 'goods_receipts.cancel';
 
+    // Supplier invoices
+    case SupplierInvoicesView = 'supplier_invoices.view';
+    case SupplierInvoicesCreate = 'supplier_invoices.create';
+    case SupplierInvoicesUpdate = 'supplier_invoices.update';
+    case SupplierInvoicesValidate = 'supplier_invoices.validate';
+    case SupplierInvoicesCancel = 'supplier_invoices.cancel';
+
+    // Supplier payments
+    case SupplierPaymentsView = 'supplier_payments.view';
+    case SupplierPaymentsCreate = 'supplier_payments.create';
+    case SupplierPaymentsUpdate = 'supplier_payments.update';
+    case SupplierPaymentsValidate = 'supplier_payments.validate';
+    case SupplierPaymentsCancel = 'supplier_payments.cancel';
+
+    // Supplier returns
+    case SupplierReturnsView = 'supplier_returns.view';
+    case SupplierReturnsCreate = 'supplier_returns.create';
+    case SupplierReturnsUpdate = 'supplier_returns.update';
+    case SupplierReturnsVerify = 'supplier_returns.verify';
+    case SupplierReturnsCancel = 'supplier_returns.cancel';
+
+    // Supplier credit notes
+    case SupplierCreditNotesView = 'supplier_credit_notes.view';
+    case SupplierCreditNotesCreate = 'supplier_credit_notes.create';
+    case SupplierCreditNotesUpdate = 'supplier_credit_notes.update';
+    case SupplierCreditNotesValidate = 'supplier_credit_notes.validate';
+    case SupplierCreditNotesCancel = 'supplier_credit_notes.cancel';
+
     // Settings
     case SETTINGS_VIEW = 'settings.view';
     case SETTINGS_UPDATE = 'settings.update';
