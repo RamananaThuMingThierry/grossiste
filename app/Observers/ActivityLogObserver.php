@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Packaging;
 use App\Models\PackagingType;
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductBarcode;
 use App\Models\ProductImage;
@@ -21,6 +22,10 @@ use App\Models\StockAdjustmentItem;
 use App\Models\StockInventory;
 use App\Models\StockInventoryItem;
 use App\Models\StockMovement;
+use App\Models\Supplier;
+use App\Models\SupplierAddress;
+use App\Models\SupplierContact;
+use App\Models\SupplierDocument;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -78,6 +83,11 @@ class ActivityLogObserver
             Brand::class => 'brands',
             Unit::class => 'units',
             PackagingType::class => 'packaging_types',
+            PaymentMethod::class => 'payment_methods',
+            Supplier::class => 'suppliers',
+            SupplierContact::class => 'suppliers',
+            SupplierAddress::class => 'suppliers',
+            SupplierDocument::class => 'suppliers',
             Packaging::class => 'packagings',
             Product::class => 'products',
             ProductBarcode::class => 'product_barcodes',

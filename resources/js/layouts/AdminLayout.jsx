@@ -36,6 +36,18 @@ const packagingManagementItems = [
     { to: "/admin/packaging/reports", label: "Rapports" },
 ];
 
+const purchasingManagementItems = [
+    { to: "/admin/purchases/dashboard", label: "Tableau de bord" },
+    { to: "/admin/purchases/suppliers", label: "Fournisseurs" },
+    { to: "/admin/purchases/orders", label: "Approvisionnements" },
+    { to: "/admin/purchases/receipts", label: "Réceptions" },
+    { to: "/admin/purchases/invoices", label: "Factures fournisseurs" },
+    { to: "/admin/purchases/payments", label: "Règlements" },
+    { to: "/admin/purchases/returns", label: "Retours fournisseurs" },
+    { to: "/admin/purchases/credit-notes", label: "Avoirs fournisseurs" },
+    { to: "/admin/purchases/reports", label: "Rapports" },
+];
+
 function NavigationIcon({ name, className = "h-5 w-5" }) {
     const iconPaths = {
         dashboard: (
@@ -73,6 +85,13 @@ function NavigationIcon({ name, className = "h-5 w-5" }) {
         category: (
             <>
                 <path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z" />
+            </>
+        ),
+        purchases: (
+            <>
+                <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 9H6" />
+                <circle cx="10" cy="20" r="1" />
+                <circle cx="18" cy="20" r="1" />
             </>
         ),
         logout: (
@@ -171,6 +190,7 @@ export function AdminLayout() {
     const isCatalogueRoute = catalogueItems.some(({ to }) => location.pathname === to || location.pathname.startsWith(`${to}/`));
     const isStockManagementRoute = location.pathname.startsWith("/admin/stocks/");
     const isPackagingManagementRoute = location.pathname.startsWith("/admin/packaging/");
+    const isPurchasingManagementRoute = location.pathname.startsWith("/admin/purchases/");
 
     useEffect(() => {
         const intervalId = window.setInterval(() => {
@@ -418,6 +438,14 @@ export function AdminLayout() {
                         icon="category"
                         items={packagingManagementItems}
                         isActive={isPackagingManagementRoute}
+                        onNavigate={() => setIsMobileSidebarOpen(false)}
+                    />
+                    <NavigationDropdown
+                        id="purchasing-management-navigation"
+                        label="Achats & fournisseurs"
+                        icon="purchases"
+                        items={purchasingManagementItems}
+                        isActive={isPurchasingManagementRoute}
                         onNavigate={() => setIsMobileSidebarOpen(false)}
                     />
                     {navigationItems.filter((item) => item.to !== "/admin/categories").slice(2).map((item) => (

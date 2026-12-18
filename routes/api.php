@@ -14,8 +14,13 @@ use App\Http\Controllers\Api\V1\PackagingMovementManagementController;
 use App\Http\Controllers\Api\V1\PackagingReportManagementController;
 use App\Http\Controllers\Api\V1\PackagingStockManagementController;
 use App\Http\Controllers\Api\V1\PackagingTypeManagementController;
+use App\Http\Controllers\Api\V1\PaymentMethodManagementController;
 use App\Http\Controllers\Api\V1\StockAlertManagementController;
 use App\Http\Controllers\Api\V1\StockReportManagementController;
+use App\Http\Controllers\Api\V1\SupplierAddressManagementController;
+use App\Http\Controllers\Api\V1\SupplierContactManagementController;
+use App\Http\Controllers\Api\V1\SupplierDocumentManagementController;
+use App\Http\Controllers\Api\V1\SupplierManagementController;
 use App\Http\Controllers\Api\V1\UnitManagementController;
 use App\Http\Controllers\Api\V1\UserManagementController;
 use App\Http\Controllers\Api\V1\WarehouseManagementController;
@@ -46,6 +51,34 @@ Route::middleware('auth:sanctum')->prefix('admin/settings')->group(function (): 
 
     Route::get('/permissions', [AdminSettingsController::class, 'permissions'])
         ->middleware('permission:permissions.view');
+
+    Route::get('/payment-methods', [PaymentMethodManagementController::class, 'index'])
+        ->middleware('permission:payment_methods.view');
+    Route::post('/payment-methods', [PaymentMethodManagementController::class, 'store'])
+        ->middleware('permission:payment_methods.create');
+    Route::put('/payment-methods', [PaymentMethodManagementController::class, 'update'])
+        ->middleware('permission:payment_methods.update');
+    Route::delete('/payment-methods', [PaymentMethodManagementController::class, 'destroy'])
+        ->middleware('permission:payment_methods.delete');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/suppliers')->group(function (): void {
+    Route::get('/details', [SupplierManagementController::class, 'details'])->middleware('permission:suppliers.view');
+    Route::post('/contacts', [SupplierContactManagementController::class, 'store'])->middleware('permission:suppliers.update');
+    Route::put('/contacts', [SupplierContactManagementController::class, 'update'])->middleware('permission:suppliers.update');
+    Route::delete('/contacts', [SupplierContactManagementController::class, 'destroy'])->middleware('permission:suppliers.delete');
+    Route::post('/addresses', [SupplierAddressManagementController::class, 'store'])->middleware('permission:suppliers.update');
+    Route::put('/addresses', [SupplierAddressManagementController::class, 'update'])->middleware('permission:suppliers.update');
+    Route::delete('/addresses', [SupplierAddressManagementController::class, 'destroy'])->middleware('permission:suppliers.delete');
+    Route::get('/documents/download', [SupplierDocumentManagementController::class, 'download'])->middleware('permission:suppliers.view');
+    Route::post('/documents', [SupplierDocumentManagementController::class, 'store'])->middleware('permission:suppliers.update');
+    Route::put('/documents', [SupplierDocumentManagementController::class, 'update'])->middleware('permission:suppliers.update');
+    Route::delete('/documents', [SupplierDocumentManagementController::class, 'destroy'])->middleware('permission:suppliers.delete');
+    Route::get('/', [SupplierManagementController::class, 'index'])->middleware('permission:suppliers.view');
+    Route::post('/', [SupplierManagementController::class, 'store'])->middleware('permission:suppliers.create');
+    Route::put('/', [SupplierManagementController::class, 'update'])->middleware('permission:suppliers.update');
+    Route::delete('/', [SupplierManagementController::class, 'destroy'])->middleware('permission:suppliers.delete');
+    Route::post('/restore', [SupplierManagementController::class, 'restore'])->middleware('permission:suppliers.restore');
 });
 
 Route::middleware('auth:sanctum')->prefix('admin/users')->group(function (): void {

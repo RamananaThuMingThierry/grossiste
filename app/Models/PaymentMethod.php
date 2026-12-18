@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PaymentMethod extends Model
 {
-    use SoftDeletes;
+    use HasEncryptedId, SoftDeletes;
 
     protected $fillable = [
         'code',

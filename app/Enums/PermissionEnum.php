@@ -72,6 +72,19 @@ enum PermissionEnum: string
     case COMPANY_VIEW = 'company.view';
     case COMPANY_UPDATE = 'company.update';
 
+    // Payment methods
+    case PaymentMethodsView = 'payment_methods.view';
+    case PaymentMethodsCreate = 'payment_methods.create';
+    case PaymentMethodsUpdate = 'payment_methods.update';
+    case PaymentMethodsDelete = 'payment_methods.delete';
+
+    // Suppliers
+    case SuppliersView = 'suppliers.view';
+    case SuppliersCreate = 'suppliers.create';
+    case SuppliersUpdate = 'suppliers.update';
+    case SuppliersDelete = 'suppliers.delete';
+    case SuppliersRestore = 'suppliers.restore';
+
     // Settings
     case SETTINGS_VIEW = 'settings.view';
     case SETTINGS_UPDATE = 'settings.update';

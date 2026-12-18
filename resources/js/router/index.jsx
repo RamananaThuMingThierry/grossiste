@@ -29,6 +29,8 @@ import { SettingsPage } from "../features/admin/settings/SettingsPage";
 import { AuditLogsPage } from "../features/admin/AuditLogsPage";
 import { LoginPage } from "../features/auth/LoginPage";
 import { AdminSectionPage } from "../features/admin/AdminSectionPage";
+import { SuppliersPage } from "../features/admin/SuppliersPage";
+import { SupplierDetailsPage } from "../features/admin/SupplierDetailsPage";
 import { stockManagementSections } from "./stockManagementSections";
 
 export const router = createBrowserRouter([
@@ -151,6 +153,22 @@ export const router = createBrowserRouter([
             {
                 path: "packaging/reports",
                 element: <PackagingReportsPage />,
+            },
+            {
+                path: "purchases",
+                children: [
+                    { index: true, element: <Navigate to="/admin/purchases/dashboard" replace /> },
+                    { path: "dashboard", element: <AdminSectionPage title="Achats et fournisseurs · Tableau de bord" /> },
+                    { path: "suppliers/details", element: <SupplierDetailsPage /> },
+                    { path: "suppliers", element: <SuppliersPage /> },
+                    { path: "orders", element: <AdminSectionPage title="Approvisionnements" /> },
+                    { path: "receipts", element: <AdminSectionPage title="Réceptions" /> },
+                    { path: "invoices", element: <AdminSectionPage title="Factures fournisseurs" /> },
+                    { path: "payments", element: <AdminSectionPage title="Règlements fournisseurs" /> },
+                    { path: "returns", element: <AdminSectionPage title="Retours fournisseurs" /> },
+                    { path: "credit-notes", element: <AdminSectionPage title="Avoirs fournisseurs" /> },
+                    { path: "reports", element: <AdminSectionPage title="Rapports fournisseurs" /> },
+                ],
             },
         ],
     },

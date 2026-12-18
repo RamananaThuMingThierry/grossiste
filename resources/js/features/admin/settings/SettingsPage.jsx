@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { CompanyTab } from "./CompanyTab";
+import { PaymentMethodsTab } from "./PaymentMethodsTab";
 import { PermissionsTab } from "./PermissionsTab";
 import { RolesTab } from "./RolesTab";
 
@@ -7,6 +8,7 @@ const tabs = [
     { id: "company", label: "Général", description: "Informations de l’entreprise" },
     { id: "roles", label: "Rôles", description: "Accès et permissions" },
     { id: "permissions", label: "Permissions", description: "Catalogue des accès" },
+    { id: "payment-methods", label: "Moyen de paiement", description: "Modes de règlement disponibles" },
 ];
 
 export function SettingsPage() {
@@ -52,6 +54,7 @@ export function SettingsPage() {
                 {activeTab === "company" && <CompanyTab />}
                 {activeTab === "roles" && <RolesTab />}
                 {activeTab === "permissions" && <PermissionsTab />}
+                {activeTab === "payment-methods" && <PaymentMethodsTab />}
             </div>
         </div>
     );

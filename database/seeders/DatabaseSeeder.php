@@ -22,6 +22,8 @@ class DatabaseSeeder extends Seeder
         $this->call([
             PermissionSeeder::class,
             RoleSeeder::class,
+            SupplierPermissionSeeder::class,
+            PaymentMethodPermissionSeeder::class,
             PackagingStockPermissionSeeder::class,
             PackagingMovementPermissionSeeder::class,
             PackagingInventoryPermissionSeeder::class,
@@ -30,6 +32,7 @@ class DatabaseSeeder extends Seeder
             PackagingDashboardPermissionSeeder::class,
             PackagingReportPermissionSeeder::class,
             CompanySettingsSeeder::class,
+            PaymentMethodSeeder::class,
             UserSeeder::class,
             WarehouseSeeder::class,
             WarehouseUserSeeder::class,
