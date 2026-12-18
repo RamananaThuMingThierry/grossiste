@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BrandManagementController;
 use App\Http\Controllers\Api\V1\CategoryManagementController;
+use App\Http\Controllers\Api\V1\GoodsReceiptManagementController;
 use App\Http\Controllers\Api\V1\PackagingAlertManagementController;
 use App\Http\Controllers\Api\V1\PackagingDashboardManagementController;
 use App\Http\Controllers\Api\V1\PackagingDepositLedgerManagementController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\V1\PackagingReportManagementController;
 use App\Http\Controllers\Api\V1\PackagingStockManagementController;
 use App\Http\Controllers\Api\V1\PackagingTypeManagementController;
 use App\Http\Controllers\Api\V1\PaymentMethodManagementController;
+use App\Http\Controllers\Api\V1\PurchaseOrderManagementController;
 use App\Http\Controllers\Api\V1\StockAlertManagementController;
 use App\Http\Controllers\Api\V1\StockReportManagementController;
 use App\Http\Controllers\Api\V1\SupplierAddressManagementController;
@@ -79,6 +81,42 @@ Route::middleware('auth:sanctum')->prefix('admin/suppliers')->group(function ():
     Route::put('/', [SupplierManagementController::class, 'update'])->middleware('permission:suppliers.update');
     Route::delete('/', [SupplierManagementController::class, 'destroy'])->middleware('permission:suppliers.delete');
     Route::post('/restore', [SupplierManagementController::class, 'restore'])->middleware('permission:suppliers.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/purchase-orders')->group(function (): void {
+    Route::get('/options', [PurchaseOrderManagementController::class, 'options'])
+        ->middleware('permission:purchase_orders.create|purchase_orders.update');
+    Route::get('/products', [PurchaseOrderManagementController::class, 'products'])
+        ->middleware('permission:purchase_orders.create|purchase_orders.update');
+    Route::get('/details', [PurchaseOrderManagementController::class, 'details'])
+        ->middleware('permission:purchase_orders.view');
+    Route::post('/validate', [PurchaseOrderManagementController::class, 'validateOrder'])
+        ->middleware('permission:purchase_orders.validate');
+    Route::post('/cancel', [PurchaseOrderManagementController::class, 'cancel'])
+        ->middleware('permission:purchase_orders.cancel');
+    Route::get('/', [PurchaseOrderManagementController::class, 'index'])
+        ->middleware('permission:purchase_orders.view');
+    Route::post('/', [PurchaseOrderManagementController::class, 'store'])
+        ->middleware('permission:purchase_orders.create');
+    Route::put('/', [PurchaseOrderManagementController::class, 'update'])
+        ->middleware('permission:purchase_orders.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/goods-receipts')->group(function (): void {
+    Route::get('/purchase-orders', [GoodsReceiptManagementController::class, 'purchaseOrders'])
+        ->middleware('permission:goods_receipts.create|goods_receipts.update');
+    Route::get('/details', [GoodsReceiptManagementController::class, 'details'])
+        ->middleware('permission:goods_receipts.view');
+    Route::post('/verify', [GoodsReceiptManagementController::class, 'verify'])
+        ->middleware('permission:goods_receipts.verify');
+    Route::post('/cancel', [GoodsReceiptManagementController::class, 'cancel'])
+        ->middleware('permission:goods_receipts.cancel');
+    Route::get('/', [GoodsReceiptManagementController::class, 'index'])
+        ->middleware('permission:goods_receipts.view');
+    Route::post('/', [GoodsReceiptManagementController::class, 'store'])
+        ->middleware('permission:goods_receipts.create');
+    Route::put('/', [GoodsReceiptManagementController::class, 'update'])
+        ->middleware('permission:goods_receipts.update');
 });
 
 Route::middleware('auth:sanctum')->prefix('admin/users')->group(function (): void {

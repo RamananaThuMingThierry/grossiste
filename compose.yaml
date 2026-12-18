@@ -12,13 +12,14 @@ services:
     image: antastock-php:8.4
     container_name: antastock_app
     restart: unless-stopped
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: 3306
     ports:
       - "8000:8000"
     volumes:
       - .:/var/www/html
     depends_on:
-      mysql:
-        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
@@ -94,6 +95,9 @@ services:
     container_name: antastock_worker
     restart: unless-stopped
     working_dir: /var/www/html
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: 3306
     volumes:
       - .:/var/www/html
     command: php artisan queue:work --sleep=3 --tries=3 --timeout=90
@@ -111,6 +115,9 @@ services:
     container_name: antastock_scheduler
     restart: unless-stopped
     working_dir: /var/www/html
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: 3306
     volumes:
       - .:/var/www/html
     command: php artisan schedule:work

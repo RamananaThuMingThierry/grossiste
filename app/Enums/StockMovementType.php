@@ -8,6 +8,7 @@ enum StockMovementType: string
 
     case INVENTORY_GAIN = 'INVENTORY_GAIN';
     case INVENTORY_LOSS = 'INVENTORY_LOSS';
+    case PURCHASE_RECEIPT = 'PURCHASE_RECEIPT';
 
     case DAMAGE = 'DAMAGE';
     case LOSS = 'LOSS';
@@ -19,6 +20,7 @@ enum StockMovementType: string
             self::OPENING_BALANCE => 'Stock initial',
             self::INVENTORY_GAIN => 'Gain d’inventaire',
             self::INVENTORY_LOSS => 'Perte d’inventaire',
+            self::PURCHASE_RECEIPT => 'Réception fournisseur',
             self::DAMAGE => 'Détérioration',
             self::LOSS => 'Perte',
             self::CORRECTION => 'Correction',

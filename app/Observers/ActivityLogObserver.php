@@ -14,6 +14,8 @@ use App\Models\ProductImage;
 use App\Models\ProductPackaging;
 use App\Models\ProductPrice;
 use App\Models\ProductUnit;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
 use App\Models\Stock;
@@ -88,6 +90,8 @@ class ActivityLogObserver
             SupplierContact::class => 'suppliers',
             SupplierAddress::class => 'suppliers',
             SupplierDocument::class => 'suppliers',
+            PurchaseOrder::class => 'purchase_orders',
+            PurchaseOrderItem::class => 'purchase_orders',
             Packaging::class => 'packagings',
             Product::class => 'products',
             ProductBarcode::class => 'product_barcodes',

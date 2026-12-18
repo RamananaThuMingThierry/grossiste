@@ -31,6 +31,10 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { AdminSectionPage } from "../features/admin/AdminSectionPage";
 import { SuppliersPage } from "../features/admin/SuppliersPage";
 import { SupplierDetailsPage } from "../features/admin/SupplierDetailsPage";
+import { PurchaseOrdersPage } from "../features/admin/PurchaseOrdersPage";
+import { PurchaseOrderFormPage } from "../features/admin/PurchaseOrderFormPage";
+import { GoodsReceiptsPage } from "../features/admin/GoodsReceiptsPage";
+import { GoodsReceiptFormPage } from "../features/admin/GoodsReceiptFormPage";
 import { stockManagementSections } from "./stockManagementSections";
 
 export const router = createBrowserRouter([
@@ -161,8 +165,12 @@ export const router = createBrowserRouter([
                     { path: "dashboard", element: <AdminSectionPage title="Achats et fournisseurs · Tableau de bord" /> },
                     { path: "suppliers/details", element: <SupplierDetailsPage /> },
                     { path: "suppliers", element: <SuppliersPage /> },
-                    { path: "orders", element: <AdminSectionPage title="Approvisionnements" /> },
-                    { path: "receipts", element: <AdminSectionPage title="Réceptions" /> },
+                    { path: "orders", element: <PurchaseOrdersPage /> },
+                    { path: "orders/new", element: <PurchaseOrderFormPage /> },
+                    { path: "orders/edit", element: <PurchaseOrderFormPage /> },
+                    { path: "receipts", element: <GoodsReceiptsPage /> },
+                    { path: "receipts/new", element: <GoodsReceiptFormPage /> },
+                    { path: "receipts/edit", element: <GoodsReceiptFormPage /> },
                     { path: "invoices", element: <AdminSectionPage title="Factures fournisseurs" /> },
                     { path: "payments", element: <AdminSectionPage title="Règlements fournisseurs" /> },
                     { path: "returns", element: <AdminSectionPage title="Retours fournisseurs" /> },

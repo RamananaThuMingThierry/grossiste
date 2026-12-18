@@ -85,6 +85,20 @@ enum PermissionEnum: string
     case SuppliersDelete = 'suppliers.delete';
     case SuppliersRestore = 'suppliers.restore';
 
+    // Purchase orders
+    case PurchaseOrdersView = 'purchase_orders.view';
+    case PurchaseOrdersCreate = 'purchase_orders.create';
+    case PurchaseOrdersUpdate = 'purchase_orders.update';
+    case PurchaseOrdersValidate = 'purchase_orders.validate';
+    case PurchaseOrdersCancel = 'purchase_orders.cancel';
+
+    // Goods receipts
+    case GoodsReceiptsView = 'goods_receipts.view';
+    case GoodsReceiptsCreate = 'goods_receipts.create';
+    case GoodsReceiptsUpdate = 'goods_receipts.update';
+    case GoodsReceiptsVerify = 'goods_receipts.verify';
+    case GoodsReceiptsCancel = 'goods_receipts.cancel';
+
     // Settings
     case SETTINGS_VIEW = 'settings.view';
     case SETTINGS_UPDATE = 'settings.update';
