@@ -48,6 +48,17 @@ const purchasingManagementItems = [
     { to: "/admin/purchases/reports", label: "Rapports" },
 ];
 
+const commercialManagementItems = [
+    { to: "/admin/sales/dashboard", label: "Tableau de bord" },
+    { to: "/admin/sales/orders", label: "Commandes clients" },
+    { to: "/admin/sales/deliveries", label: "Bons de livraison" },
+    { to: "/admin/sales/invoices", label: "Factures clients" },
+    { to: "/admin/sales/payments", label: "Règlements clients" },
+    { to: "/admin/sales/returns", label: "Retours clients" },
+    { to: "/admin/sales/credit-notes", label: "Avoirs clients" },
+    { to: "/admin/sales/reports", label: "Rapports" },
+];
+
 const customerManagementItems = [
     { to: "/admin/customers/dashboard", label: "Tableau de bord" },
     { to: "/admin/customers/types", label: "Type" },
@@ -198,6 +209,7 @@ export function AdminLayout() {
     const isStockManagementRoute = location.pathname.startsWith("/admin/stocks/");
     const isPackagingManagementRoute = location.pathname.startsWith("/admin/packaging/");
     const isPurchasingManagementRoute = location.pathname.startsWith("/admin/purchases/");
+    const isCommercialManagementRoute = location.pathname.startsWith("/admin/sales/");
     const isCustomerManagementRoute = location.pathname.startsWith("/admin/customers/");
 
     useEffect(() => {
@@ -454,6 +466,14 @@ export function AdminLayout() {
                         icon="purchases"
                         items={purchasingManagementItems}
                         isActive={isPurchasingManagementRoute}
+                        onNavigate={() => setIsMobileSidebarOpen(false)}
+                    />
+                    <NavigationDropdown
+                        id="commercial-management-navigation"
+                        label="Gestion commerciale"
+                        icon="purchases"
+                        items={commercialManagementItems}
+                        isActive={isCommercialManagementRoute}
                         onNavigate={() => setIsMobileSidebarOpen(false)}
                     />
                     <NavigationDropdown

@@ -10,6 +10,8 @@ enum DocumentStatus: string
 
     case VALIDATED = 'VALIDATED';
 
+    case CLOSED = 'CLOSED';
+
     case CANCELLED = 'CANCELLED';
 
     public function label(): string
@@ -18,6 +20,7 @@ enum DocumentStatus: string
             self::DRAFT => 'Brouillon',
             self::PENDING_VALIDATION => 'En attente',
             self::VALIDATED => 'Validé',
+            self::CLOSED => 'Clôturé',
             self::CANCELLED => 'Annulé',
         };
     }

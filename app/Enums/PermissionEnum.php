@@ -113,6 +113,41 @@ enum PermissionEnum: string
     case PurchaseOrdersValidate = 'purchase_orders.validate';
     case PurchaseOrdersCancel = 'purchase_orders.cancel';
 
+    // Sales orders
+    case SalesOrdersView = 'sales_orders.view';
+    case SalesOrdersCreate = 'sales_orders.create';
+    case SalesOrdersUpdate = 'sales_orders.update';
+    case SalesOrdersValidate = 'sales_orders.validate';
+    case SalesOrdersCancel = 'sales_orders.cancel';
+
+    // Delivery notes
+    case DeliveryNotesView = 'delivery_notes.view';
+    case DeliveryNotesCreate = 'delivery_notes.create';
+    case DeliveryNotesUpdate = 'delivery_notes.update';
+    case DeliveryNotesValidate = 'delivery_notes.validate';
+    case DeliveryNotesCancel = 'delivery_notes.cancel';
+
+    // Customer invoices
+    case CustomerInvoicesView = 'customer_invoices.view';
+    case CustomerInvoicesCreate = 'customer_invoices.create';
+    case CustomerInvoicesUpdate = 'customer_invoices.update';
+    case CustomerInvoicesValidate = 'customer_invoices.validate';
+    case CustomerInvoicesCancel = 'customer_invoices.cancel';
+
+    // Customer payments
+    case CustomerPaymentsView = 'customer_payments.view';
+    case CustomerPaymentsCreate = 'customer_payments.create';
+    case CustomerPaymentsUpdate = 'customer_payments.update';
+    case CustomerPaymentsValidate = 'customer_payments.validate';
+    case CustomerPaymentsCancel = 'customer_payments.cancel';
+
+    // Customer returns
+    case CustomerReturnsView = 'customer_returns.view';
+    case CustomerReturnsCreate = 'customer_returns.create';
+    case CustomerReturnsUpdate = 'customer_returns.update';
+    case CustomerReturnsVerify = 'customer_returns.verify';
+    case CustomerReturnsCancel = 'customer_returns.cancel';
+
     // Goods receipts
     case GoodsReceiptsView = 'goods_receipts.view';
     case GoodsReceiptsCreate = 'goods_receipts.create';

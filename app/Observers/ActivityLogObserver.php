@@ -12,7 +12,15 @@ use App\Models\CustomerAddress;
 use App\Models\CustomerContact;
 use App\Models\CustomerDocument;
 use App\Models\CustomerGroup;
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceItem;
+use App\Models\CustomerPayment;
+use App\Models\CustomerPaymentAllocation;
+use App\Models\CustomerReturn;
+use App\Models\CustomerReturnItem;
 use App\Models\CustomerType;
+use App\Models\DeliveryNote;
+use App\Models\DeliveryNoteItem;
 use App\Models\Packaging;
 use App\Models\PackagingType;
 use App\Models\PaymentMethod;
@@ -26,6 +34,8 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\Role;
 use App\Models\RoleHasPermission;
+use App\Models\SalesOrder;
+use App\Models\SalesOrderItem;
 use App\Models\Stock;
 use App\Models\StockAdjustment;
 use App\Models\StockAdjustmentItem;
@@ -96,6 +106,12 @@ class ActivityLogObserver
             CustomerContact::class => 'customers',
             CustomerAddress::class => 'customers',
             CustomerDocument::class => 'customers',
+            CustomerInvoice::class => 'customer_invoices',
+            CustomerInvoiceItem::class => 'customer_invoices',
+            CustomerPayment::class => 'customer_payments',
+            CustomerPaymentAllocation::class => 'customer_payments',
+            CustomerReturn::class => 'customer_returns',
+            CustomerReturnItem::class => 'customer_returns',
             CustomerAccount::class => 'customer_accounts',
             CustomerAccountMovement::class => 'customer_account_movements',
             Brand::class => 'brands',
@@ -108,6 +124,10 @@ class ActivityLogObserver
             SupplierDocument::class => 'suppliers',
             PurchaseOrder::class => 'purchase_orders',
             PurchaseOrderItem::class => 'purchase_orders',
+            SalesOrder::class => 'sales_orders',
+            SalesOrderItem::class => 'sales_orders',
+            DeliveryNote::class => 'delivery_notes',
+            DeliveryNoteItem::class => 'delivery_notes',
             Packaging::class => 'packagings',
             Product::class => 'products',
             ProductBarcode::class => 'product_barcodes',

@@ -8,8 +8,12 @@ use App\Http\Controllers\Api\V1\CategoryManagementController;
 use App\Http\Controllers\Api\V1\CustomerAccountManagementController;
 use App\Http\Controllers\Api\V1\CustomerDocumentManagementController;
 use App\Http\Controllers\Api\V1\CustomerGroupManagementController;
+use App\Http\Controllers\Api\V1\CustomerInvoiceManagementController;
 use App\Http\Controllers\Api\V1\CustomerManagementController;
+use App\Http\Controllers\Api\V1\CustomerPaymentManagementController;
+use App\Http\Controllers\Api\V1\CustomerReturnManagementController;
 use App\Http\Controllers\Api\V1\CustomerTypeManagementController;
+use App\Http\Controllers\Api\V1\DeliveryNoteManagementController;
 use App\Http\Controllers\Api\V1\GoodsReceiptManagementController;
 use App\Http\Controllers\Api\V1\PackagingAlertManagementController;
 use App\Http\Controllers\Api\V1\PackagingDashboardManagementController;
@@ -23,6 +27,7 @@ use App\Http\Controllers\Api\V1\PackagingTypeManagementController;
 use App\Http\Controllers\Api\V1\PaymentMethodManagementController;
 use App\Http\Controllers\Api\V1\PurchaseDashboardManagementController;
 use App\Http\Controllers\Api\V1\PurchaseOrderManagementController;
+use App\Http\Controllers\Api\V1\SalesOrderManagementController;
 use App\Http\Controllers\Api\V1\StockAlertManagementController;
 use App\Http\Controllers\Api\V1\StockReportManagementController;
 use App\Http\Controllers\Api\V1\SupplierAddressManagementController;
@@ -116,6 +121,76 @@ Route::middleware('auth:sanctum')->prefix('admin/purchase-orders')->group(functi
         ->middleware('permission:purchase_orders.create');
     Route::put('/', [PurchaseOrderManagementController::class, 'update'])
         ->middleware('permission:purchase_orders.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/sales-orders')->group(function (): void {
+    Route::get('/products', [SalesOrderManagementController::class, 'products'])
+        ->middleware('permission:sales_orders.create|sales_orders.update');
+    Route::get('/options', [SalesOrderManagementController::class, 'options'])
+        ->middleware('permission:sales_orders.create|sales_orders.update');
+    Route::get('/details', [SalesOrderManagementController::class, 'details'])
+        ->middleware('permission:sales_orders.view');
+    Route::post('/validate', [SalesOrderManagementController::class, 'validateOrder'])
+        ->middleware('permission:sales_orders.validate');
+    Route::post('/cancel', [SalesOrderManagementController::class, 'cancel'])
+        ->middleware('permission:sales_orders.cancel');
+    Route::get('/', [SalesOrderManagementController::class, 'index'])
+        ->middleware('permission:sales_orders.view');
+    Route::post('/', [SalesOrderManagementController::class, 'store'])
+        ->middleware('permission:sales_orders.create');
+    Route::put('/', [SalesOrderManagementController::class, 'update'])
+        ->middleware('permission:sales_orders.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/delivery-notes')->group(function (): void {
+    Route::get('/options', [DeliveryNoteManagementController::class, 'options'])
+        ->middleware('permission:delivery_notes.create|delivery_notes.update');
+    Route::get('/products', [DeliveryNoteManagementController::class, 'products'])
+        ->middleware('permission:delivery_notes.create|delivery_notes.update');
+    Route::get('/details', [DeliveryNoteManagementController::class, 'details'])
+        ->middleware('permission:delivery_notes.view');
+    Route::post('/validate', [DeliveryNoteManagementController::class, 'validateNote'])
+        ->middleware('permission:delivery_notes.validate');
+    Route::post('/cancel', [DeliveryNoteManagementController::class, 'cancel'])
+        ->middleware('permission:delivery_notes.cancel');
+    Route::get('/', [DeliveryNoteManagementController::class, 'index'])
+        ->middleware('permission:delivery_notes.view');
+    Route::post('/', [DeliveryNoteManagementController::class, 'store'])
+        ->middleware('permission:delivery_notes.create');
+    Route::put('/', [DeliveryNoteManagementController::class, 'update'])
+        ->middleware('permission:delivery_notes.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/customer-invoices')->group(function (): void {
+    Route::get('/options', [CustomerInvoiceManagementController::class, 'options'])->middleware('permission:customer_invoices.create|customer_invoices.update');
+    Route::get('/products', [CustomerInvoiceManagementController::class, 'products'])->middleware('permission:customer_invoices.create|customer_invoices.update');
+    Route::get('/sales-order-items', [CustomerInvoiceManagementController::class, 'salesOrderItems'])->middleware('permission:customer_invoices.create|customer_invoices.update');
+    Route::get('/details', [CustomerInvoiceManagementController::class, 'details'])->middleware('permission:customer_invoices.view');
+    Route::post('/validate', [CustomerInvoiceManagementController::class, 'validateInvoice'])->middleware('permission:customer_invoices.validate');
+    Route::post('/cancel', [CustomerInvoiceManagementController::class, 'cancel'])->middleware('permission:customer_invoices.cancel');
+    Route::get('/', [CustomerInvoiceManagementController::class, 'index'])->middleware('permission:customer_invoices.view');
+    Route::post('/', [CustomerInvoiceManagementController::class, 'store'])->middleware('permission:customer_invoices.create');
+    Route::put('/', [CustomerInvoiceManagementController::class, 'update'])->middleware('permission:customer_invoices.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/customer-payments')->group(function (): void {
+    Route::get('/options', [CustomerPaymentManagementController::class, 'options'])->middleware('permission:customer_payments.create|customer_payments.update');
+    Route::get('/details', [CustomerPaymentManagementController::class, 'details'])->middleware('permission:customer_payments.view');
+    Route::post('/validate', [CustomerPaymentManagementController::class, 'validatePayment'])->middleware('permission:customer_payments.validate');
+    Route::post('/cancel', [CustomerPaymentManagementController::class, 'cancel'])->middleware('permission:customer_payments.cancel');
+    Route::get('/', [CustomerPaymentManagementController::class, 'index'])->middleware('permission:customer_payments.view');
+    Route::post('/', [CustomerPaymentManagementController::class, 'store'])->middleware('permission:customer_payments.create');
+    Route::put('/', [CustomerPaymentManagementController::class, 'update'])->middleware('permission:customer_payments.update');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/customer-returns')->group(function (): void {
+    Route::get('/options', [CustomerReturnManagementController::class, 'options'])->middleware('permission:customer_returns.create|customer_returns.update');
+    Route::get('/details', [CustomerReturnManagementController::class, 'details'])->middleware('permission:customer_returns.view');
+    Route::post('/verify', [CustomerReturnManagementController::class, 'verify'])->middleware('permission:customer_returns.verify');
+    Route::post('/cancel', [CustomerReturnManagementController::class, 'cancel'])->middleware('permission:customer_returns.cancel');
+    Route::get('/', [CustomerReturnManagementController::class, 'index'])->middleware('permission:customer_returns.view');
+    Route::post('/', [CustomerReturnManagementController::class, 'store'])->middleware('permission:customer_returns.create');
+    Route::put('/', [CustomerReturnManagementController::class, 'update'])->middleware('permission:customer_returns.update');
 });
 
 Route::middleware('auth:sanctum')->prefix('admin/goods-receipts')->group(function (): void {

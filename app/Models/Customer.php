@@ -54,4 +54,24 @@ class Customer extends Model
     {
         return $this->hasMany(CustomerAccount::class);
     }
+
+    public function deliveryNotes(): HasMany
+    {
+        return $this->hasMany(DeliveryNote::class);
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(CustomerInvoice::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(CustomerPayment::class);
+    }
+
+    public function returns(): HasMany
+    {
+        return $this->hasMany(CustomerReturn::class);
+    }
 }

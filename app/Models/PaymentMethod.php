@@ -39,4 +39,9 @@ class PaymentMethod extends Model
     {
         return $this->hasMany(SupplierPayment::class);
     }
+
+    public function customerPayments(): HasMany
+    {
+        return $this->hasMany(CustomerPayment::class);
+    }
 }

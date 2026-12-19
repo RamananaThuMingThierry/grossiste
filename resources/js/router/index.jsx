@@ -9,6 +9,16 @@ import { CustomerTypesPage } from "../features/admin/CustomerTypesPage";
 import { CustomerGroupsPage } from "../features/admin/CustomerGroupsPage";
 import { CustomersPage } from "../features/admin/CustomersPage";
 import { CustomerDetailsPage } from "../features/admin/CustomerDetailsPage";
+import { SalesOrdersPage } from "../features/admin/SalesOrdersPage";
+import { SalesOrderFormPage } from "../features/admin/SalesOrderFormPage";
+import { DeliveryNotesPage } from "../features/admin/DeliveryNotesPage";
+import { DeliveryNoteFormPage } from "../features/admin/DeliveryNoteFormPage";
+import { CustomerInvoicesPage } from "../features/admin/CustomerInvoicesPage";
+import { CustomerInvoiceFormPage } from "../features/admin/CustomerInvoiceFormPage";
+import { CustomerPaymentsPage } from "../features/admin/CustomerPaymentsPage";
+import { CustomerPaymentFormPage } from "../features/admin/CustomerPaymentFormPage";
+import { CustomerReturnsPage } from "../features/admin/CustomerReturnsPage";
+import { CustomerReturnFormPage } from "../features/admin/CustomerReturnFormPage";
 import { BrandsPage } from "../features/admin/BrandsPage";
 import { UnitsPage } from "../features/admin/UnitsPage";
 import { PackagingTypesPage } from "../features/admin/PackagingTypesPage";
@@ -198,6 +208,30 @@ export const router = createBrowserRouter([
                     { path: "credit-notes/new", element: <SupplierCreditNoteFormPage /> },
                     { path: "credit-notes/edit", element: <SupplierCreditNoteFormPage /> },
                     { path: "reports", element: <SupplierReportsPage /> },
+                ],
+            },
+            {
+                path: "sales",
+                children: [
+                    { index: true, element: <Navigate to="dashboard" replace /> },
+                    { path: "dashboard", element: <AdminSectionPage title="Gestion commerciale · Tableau de bord" /> },
+                    { path: "orders", element: <SalesOrdersPage /> },
+                    { path: "orders/new", element: <SalesOrderFormPage /> },
+                    { path: "orders/edit", element: <SalesOrderFormPage /> },
+                    { path: "deliveries", element: <DeliveryNotesPage /> },
+                    { path: "deliveries/new", element: <DeliveryNoteFormPage /> },
+                    { path: "deliveries/edit", element: <DeliveryNoteFormPage /> },
+                    { path: "invoices", element: <CustomerInvoicesPage /> },
+                    { path: "invoices/new", element: <CustomerInvoiceFormPage /> },
+                    { path: "invoices/edit", element: <CustomerInvoiceFormPage /> },
+                    { path: "payments", element: <CustomerPaymentsPage /> },
+                    { path: "payments/new", element: <CustomerPaymentFormPage /> },
+                    { path: "payments/edit", element: <CustomerPaymentFormPage /> },
+                    { path: "returns", element: <CustomerReturnsPage /> },
+                    { path: "returns/new", element: <CustomerReturnFormPage /> },
+                    { path: "returns/edit", element: <CustomerReturnFormPage /> },
+                    { path: "credit-notes", element: <AdminSectionPage title="Avoirs clients" /> },
+                    { path: "reports", element: <AdminSectionPage title="Rapports commerciaux" /> },
                 ],
             },
             {
