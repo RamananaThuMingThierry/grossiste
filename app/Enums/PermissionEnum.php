@@ -7,6 +7,27 @@ enum PermissionEnum: string
     // Dashboard
     case DASHBOARD_VIEW = 'dashboard.view';
 
+    // Customer types
+    case CustomerTypesView = 'customer_types.view';
+    case CustomerTypesCreate = 'customer_types.create';
+    case CustomerTypesUpdate = 'customer_types.update';
+    case CustomerTypesDelete = 'customer_types.delete';
+    case CustomerTypesRestore = 'customer_types.restore';
+
+    // Customer groups
+    case CustomerGroupsView = 'customer_groups.view';
+    case CustomerGroupsCreate = 'customer_groups.create';
+    case CustomerGroupsUpdate = 'customer_groups.update';
+    case CustomerGroupsDelete = 'customer_groups.delete';
+    case CustomerGroupsRestore = 'customer_groups.restore';
+
+    // Customers
+    case CustomersView = 'customers.view';
+    case CustomersCreate = 'customers.create';
+    case CustomersUpdate = 'customers.update';
+    case CustomersDelete = 'customers.delete';
+    case CustomersRestore = 'customers.restore';
+
     // Users
     case USERS_VIEW = 'users.view';
     case USERS_CREATE = 'users.create';

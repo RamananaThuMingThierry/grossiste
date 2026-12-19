@@ -5,6 +5,14 @@ namespace App\Observers;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CompanySetting;
+use App\Models\Customer;
+use App\Models\CustomerAccount;
+use App\Models\CustomerAccountMovement;
+use App\Models\CustomerAddress;
+use App\Models\CustomerContact;
+use App\Models\CustomerDocument;
+use App\Models\CustomerGroup;
+use App\Models\CustomerType;
 use App\Models\Packaging;
 use App\Models\PackagingType;
 use App\Models\PaymentMethod;
@@ -82,6 +90,14 @@ class ActivityLogObserver
             Role::class => 'roles',
             CompanySetting::class => 'company_settings',
             Category::class => 'categories',
+            CustomerType::class => 'customer_types',
+            CustomerGroup::class => 'customer_groups',
+            Customer::class => 'customers',
+            CustomerContact::class => 'customers',
+            CustomerAddress::class => 'customers',
+            CustomerDocument::class => 'customers',
+            CustomerAccount::class => 'customer_accounts',
+            CustomerAccountMovement::class => 'customer_account_movements',
             Brand::class => 'brands',
             Unit::class => 'units',
             PackagingType::class => 'packaging_types',

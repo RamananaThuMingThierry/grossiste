@@ -5,6 +5,10 @@ import { AdminDashboardPage } from "../features/admin/AdminDashboardPage";
 import { UsersPage } from "../features/admin/UsersPage";
 import { WarehousesPage } from "../features/admin/WarehousesPage";
 import { CategoriesPage } from "../features/admin/CategoriesPage";
+import { CustomerTypesPage } from "../features/admin/CustomerTypesPage";
+import { CustomerGroupsPage } from "../features/admin/CustomerGroupsPage";
+import { CustomersPage } from "../features/admin/CustomersPage";
+import { CustomerDetailsPage } from "../features/admin/CustomerDetailsPage";
 import { BrandsPage } from "../features/admin/BrandsPage";
 import { UnitsPage } from "../features/admin/UnitsPage";
 import { PackagingTypesPage } from "../features/admin/PackagingTypesPage";
@@ -194,6 +198,17 @@ export const router = createBrowserRouter([
                     { path: "credit-notes/new", element: <SupplierCreditNoteFormPage /> },
                     { path: "credit-notes/edit", element: <SupplierCreditNoteFormPage /> },
                     { path: "reports", element: <SupplierReportsPage /> },
+                ],
+            },
+            {
+                path: "customers",
+                children: [
+                    { index: true, element: <Navigate to="dashboard" replace /> },
+                    { path: "dashboard", element: <AdminSectionPage title="Gestion des clients · Tableau de bord" /> },
+                    { path: "types", element: <CustomerTypesPage /> },
+                    { path: "groups", element: <CustomerGroupsPage /> },
+                    { path: "list", element: <CustomersPage /> },
+                    { path: "details", element: <CustomerDetailsPage /> },
                 ],
             },
         ],

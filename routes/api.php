@@ -5,6 +5,11 @@ use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BrandManagementController;
 use App\Http\Controllers\Api\V1\CategoryManagementController;
+use App\Http\Controllers\Api\V1\CustomerAccountManagementController;
+use App\Http\Controllers\Api\V1\CustomerDocumentManagementController;
+use App\Http\Controllers\Api\V1\CustomerGroupManagementController;
+use App\Http\Controllers\Api\V1\CustomerManagementController;
+use App\Http\Controllers\Api\V1\CustomerTypeManagementController;
 use App\Http\Controllers\Api\V1\GoodsReceiptManagementController;
 use App\Http\Controllers\Api\V1\PackagingAlertManagementController;
 use App\Http\Controllers\Api\V1\PackagingDashboardManagementController;
@@ -243,6 +248,44 @@ Route::middleware('auth:sanctum')->prefix('admin/categories')->group(function ()
     Route::put('/', [CategoryManagementController::class, 'update'])->middleware('permission:categories.update');
     Route::delete('/', [CategoryManagementController::class, 'destroy'])->middleware('permission:categories.delete');
     Route::post('/restore', [CategoryManagementController::class, 'restore'])->middleware('permission:categories.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/customer-types')->group(function (): void {
+    Route::get('/', [CustomerTypeManagementController::class, 'index'])->middleware('permission:customer_types.view');
+    Route::post('/', [CustomerTypeManagementController::class, 'store'])->middleware('permission:customer_types.create');
+    Route::put('/', [CustomerTypeManagementController::class, 'update'])->middleware('permission:customer_types.update');
+    Route::delete('/', [CustomerTypeManagementController::class, 'destroy'])->middleware('permission:customer_types.delete');
+    Route::post('/restore', [CustomerTypeManagementController::class, 'restore'])->middleware('permission:customer_types.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/customer-groups')->group(function (): void {
+    Route::get('/', [CustomerGroupManagementController::class, 'index'])->middleware('permission:customer_groups.view');
+    Route::post('/', [CustomerGroupManagementController::class, 'store'])->middleware('permission:customer_groups.create');
+    Route::put('/', [CustomerGroupManagementController::class, 'update'])->middleware('permission:customer_groups.update');
+    Route::delete('/', [CustomerGroupManagementController::class, 'destroy'])->middleware('permission:customer_groups.delete');
+    Route::post('/restore', [CustomerGroupManagementController::class, 'restore'])->middleware('permission:customer_groups.restore');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/customers')->group(function (): void {
+    Route::post('/accounts', [CustomerAccountManagementController::class, 'store'])->middleware('permission:customers.update');
+    Route::put('/accounts', [CustomerAccountManagementController::class, 'update'])->middleware('permission:customers.update');
+    Route::post('/accounts/movements', [CustomerAccountManagementController::class, 'storeMovement'])->middleware('permission:customers.update');
+    Route::get('/documents/download', [CustomerDocumentManagementController::class, 'download'])->middleware('permission:customers.view');
+    Route::post('/documents', [CustomerDocumentManagementController::class, 'store'])->middleware('permission:customers.update');
+    Route::put('/documents', [CustomerDocumentManagementController::class, 'update'])->middleware('permission:customers.update');
+    Route::delete('/documents', [CustomerDocumentManagementController::class, 'destroy'])->middleware('permission:customers.delete');
+    Route::get('/details', [CustomerManagementController::class, 'details'])->middleware('permission:customers.view');
+    Route::post('/contacts', [CustomerManagementController::class, 'storeContact'])->middleware('permission:customers.update');
+    Route::put('/contacts', [CustomerManagementController::class, 'updateContact'])->middleware('permission:customers.update');
+    Route::delete('/contacts', [CustomerManagementController::class, 'destroyContact'])->middleware('permission:customers.delete');
+    Route::post('/addresses', [CustomerManagementController::class, 'storeAddress'])->middleware('permission:customers.update');
+    Route::put('/addresses', [CustomerManagementController::class, 'updateAddress'])->middleware('permission:customers.update');
+    Route::delete('/addresses', [CustomerManagementController::class, 'destroyAddress'])->middleware('permission:customers.delete');
+    Route::get('/', [CustomerManagementController::class, 'index'])->middleware('permission:customers.view');
+    Route::post('/', [CustomerManagementController::class, 'store'])->middleware('permission:customers.create');
+    Route::put('/', [CustomerManagementController::class, 'update'])->middleware('permission:customers.update');
+    Route::delete('/', [CustomerManagementController::class, 'destroy'])->middleware('permission:customers.delete');
+    Route::post('/restore', [CustomerManagementController::class, 'restore'])->middleware('permission:customers.restore');
 });
 
 Route::middleware('auth:sanctum')->prefix('admin/brands')->group(function (): void {

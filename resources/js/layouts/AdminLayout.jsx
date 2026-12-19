@@ -48,6 +48,13 @@ const purchasingManagementItems = [
     { to: "/admin/purchases/reports", label: "Rapports" },
 ];
 
+const customerManagementItems = [
+    { to: "/admin/customers/dashboard", label: "Tableau de bord" },
+    { to: "/admin/customers/types", label: "Type" },
+    { to: "/admin/customers/groups", label: "Groupes" },
+    { to: "/admin/customers/list", label: "Clients" },
+];
+
 function NavigationIcon({ name, className = "h-5 w-5" }) {
     const iconPaths = {
         dashboard: (
@@ -191,6 +198,7 @@ export function AdminLayout() {
     const isStockManagementRoute = location.pathname.startsWith("/admin/stocks/");
     const isPackagingManagementRoute = location.pathname.startsWith("/admin/packaging/");
     const isPurchasingManagementRoute = location.pathname.startsWith("/admin/purchases/");
+    const isCustomerManagementRoute = location.pathname.startsWith("/admin/customers/");
 
     useEffect(() => {
         const intervalId = window.setInterval(() => {
@@ -446,6 +454,14 @@ export function AdminLayout() {
                         icon="purchases"
                         items={purchasingManagementItems}
                         isActive={isPurchasingManagementRoute}
+                        onNavigate={() => setIsMobileSidebarOpen(false)}
+                    />
+                    <NavigationDropdown
+                        id="customer-management-navigation"
+                        label="Gestion des clients"
+                        icon="users"
+                        items={customerManagementItems}
+                        isActive={isCustomerManagementRoute}
                         onNavigate={() => setIsMobileSidebarOpen(false)}
                     />
                     {navigationItems.filter((item) => item.to !== "/admin/categories").slice(2).map((item) => (
