@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -26,7 +27,23 @@ class AdminSettingsService
     /** @param array<string, mixed> $data */
     public function saveCompanySetting(array $data): CompanySetting
     {
-        return $this->adminSettingsRepository->saveCompanySetting($data);
+        $companySetting = $this->companySetting();
+        $previousLogo = $companySetting?->logo;
+        $logo = $data['logo'] ?? null;
+
+        if ($logo !== null) {
+            $data['logo'] = $logo->store('company', 'public');
+        } elseif ($companySetting !== null) {
+            unset($data['logo']);
+        }
+
+        $companySetting = $this->adminSettingsRepository->saveCompanySetting($data);
+
+        if ($logo !== null && $previousLogo !== null) {
+            Storage::disk('public')->delete($previousLogo);
+        }
+
+        return $companySetting;
     }
 
     /** @return Collection<int, Role> */

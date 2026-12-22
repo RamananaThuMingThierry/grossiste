@@ -59,6 +59,19 @@ const commercialManagementItems = [
     { to: "/admin/sales/reports", label: "Rapports" },
 ];
 
+const cashManagementItems = [
+    { to: "/admin/cash/dashboard", label: "Tableau de bord" },
+    { to: "/admin/cash/registers", label: "Caisses" },
+    { to: "/admin/cash/sessions", label: "Sessions de caisse" },
+    { to: "/admin/cash/movements", label: "Mouvements de caisse" },
+    { to: "/admin/cash/counts", label: "Comptages" },
+    { to: "/admin/cash/discrepancies", label: "Écarts de caisse" },
+    { to: "/admin/cash/payment-summaries", label: "Récapitulatif des paiements" },
+    { to: "/admin/cash/denominations", label: "Dénominations" },
+    { to: "/admin/cash/movement-types", label: "Types de mouvement" },
+    { to: "/admin/cash/register-users", label: "Accès aux caisses" },
+];
+
 const customerManagementItems = [
     { to: "/admin/customers/dashboard", label: "Tableau de bord" },
     { to: "/admin/customers/types", label: "Type" },
@@ -110,6 +123,12 @@ function NavigationIcon({ name, className = "h-5 w-5" }) {
                 <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 9H6" />
                 <circle cx="10" cy="20" r="1" />
                 <circle cx="18" cy="20" r="1" />
+            </>
+        ),
+        cash: (
+            <>
+                <rect x="3" y="6" width="18" height="13" rx="2" />
+                <path d="M7 6V4h10v2m-7 7h4m3-1h.01" />
             </>
         ),
         logout: (
@@ -198,6 +217,7 @@ export function AdminLayout() {
     const navigate = useNavigate();
     const location = useLocation();
     const [user, setUser] = useState(null);
+    const [company, setCompany] = useState(null);
     const [currentTime, setCurrentTime] = useState(() => new Date());
     const [isLoading, setIsLoading] = useState(true);
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -210,7 +230,32 @@ export function AdminLayout() {
     const isPackagingManagementRoute = location.pathname.startsWith("/admin/packaging/");
     const isPurchasingManagementRoute = location.pathname.startsWith("/admin/purchases/");
     const isCommercialManagementRoute = location.pathname.startsWith("/admin/sales/");
+    const isCashManagementRoute = location.pathname.startsWith("/admin/cash/");
     const isCustomerManagementRoute = location.pathname.startsWith("/admin/customers/");
+
+    useEffect(() => {
+        const updateAccount = (event) => setUser(event.detail);
+        window.addEventListener("account-profile-updated", updateAccount);
+
+        return () => {
+            window.removeEventListener("account-profile-updated", updateAccount);
+        };
+    }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+        const loadCompany = () => axios.get("/api/admin/settings/company").then(({ data }) => {
+            if (isMounted) setCompany(data.company);
+        }).catch(() => {});
+        loadCompany();
+        const updateCompany = (event) => setCompany(event.detail);
+        window.addEventListener("company-settings-updated", updateCompany);
+
+        return () => {
+            isMounted = false;
+            window.removeEventListener("company-settings-updated", updateCompany);
+        };
+    }, []);
 
     useEffect(() => {
         const intervalId = window.setInterval(() => {
@@ -224,10 +269,10 @@ export function AdminLayout() {
         let isMounted = true;
 
         axios
-            .get("/api/user")
+            .get("/api/account/profile")
             .then(({ data }) => {
                 if (isMounted) {
-                    setUser(data);
+                    setUser(data.user);
                 }
             })
             .catch((error) => {
@@ -396,14 +441,16 @@ export function AdminLayout() {
                 } ${isDesktopSidebarOpen ? "md:visible md:translate-x-0" : "md:invisible md:-translate-x-full"}`}
             >
                 <div className="flex h-20 shrink-0 items-center gap-3 border-b border-slate-100 px-6">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-800 text-white">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-emerald-800 text-white">
+                        {company?.logo_url ? <img src={company.logo_url} alt="" className="h-full w-full object-contain" /> : <>
                         <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
                             <path d="M3.75 20.25V8.5L12 3.75l8.25 4.75v11.75H3.75Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
                             <path d="M8 20.25v-7.5h8v7.5M8 9.25h.01M12 9.25h.01M16 9.25h.01" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
+                        </>}
                     </span>
                     <div>
-                        <p className="font-bold tracking-tight text-slate-950">AntaStock</p>
+                        <p className="max-w-40 truncate font-bold tracking-tight text-slate-950">{company?.name || "AntaStock"}</p>
                         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">Administration</p>
                     </div>
                     <button
@@ -477,6 +524,14 @@ export function AdminLayout() {
                         onNavigate={() => setIsMobileSidebarOpen(false)}
                     />
                     <NavigationDropdown
+                        id="cash-management-navigation"
+                        label="Gestion de caisse"
+                        icon="cash"
+                        items={cashManagementItems}
+                        isActive={isCashManagementRoute}
+                        onNavigate={() => setIsMobileSidebarOpen(false)}
+                    />
+                    <NavigationDropdown
                         id="customer-management-navigation"
                         label="Gestion des clients"
                         icon="users"
@@ -510,6 +565,14 @@ export function AdminLayout() {
                             {errorMessage}
                         </p>
                     )}
+                    <NavLink
+                        to="/admin/account"
+                        onClick={() => setIsMobileSidebarOpen(false)}
+                        className={({ isActive }) => `mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${isActive ? "bg-emerald-50 text-emerald-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"}`}
+                    >
+                        <NavigationIcon name="users" />
+                        Mon compte
+                    </NavLink>
                     <button
                         type="button"
                         onClick={() => {
@@ -553,15 +616,13 @@ export function AdminLayout() {
                             {headerDate}
                         </p>
                     </div>
-                    <div className="ml-4 flex items-center gap-3">
+                    <NavLink to="/admin/account" onClick={() => setIsMobileSidebarOpen(false)} className="ml-4 flex min-w-0 items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-slate-100" aria-label="Ouvrir mon compte">
                         <div className="hidden text-right sm:block">
-                            <p className="text-sm font-semibold text-slate-800">{user.name}</p>
-                            <p className="text-xs text-slate-500">{user.matricule}</p>
+                            <p className="max-w-48 truncate text-sm font-semibold text-slate-800">{user.name}</p>
+                            <p className="max-w-64 truncate text-xs text-slate-500">{user.email}</p>
                         </div>
-                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-800 text-sm font-semibold text-white" aria-hidden="true">
-                            {userInitial}
-                        </span>
-                    </div>
+                        {user.avatar_url ? <img src={user.avatar_url} alt={`Photo de ${user.name}`} className="h-10 w-10 shrink-0 rounded-full border border-slate-200 object-cover" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-sm font-semibold text-white" aria-hidden="true">{userInitial}</span>}
+                    </NavLink>
                 </header>
 
                 <main className="flex flex-1 px-4 py-6 sm:px-8 sm:py-8">

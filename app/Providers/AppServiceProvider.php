@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Enums\RoleEnum;
+use App\Interfaces\AccountProfileInterface;
 use App\Interfaces\AdminSettingsInterface;
 use App\Interfaces\AuditLogInterface;
 use App\Interfaces\AuthInterface;
@@ -104,6 +105,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseUser;
 use App\Observers\ActivityLogObserver;
+use App\Repositories\AccountProfileRepository;
 use App\Repositories\AdminSettingsRepository;
 use App\Repositories\AuditLogRepository;
 use App\Repositories\AuthRepository;
@@ -156,6 +158,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(AccountProfileInterface::class, AccountProfileRepository::class);
         $this->app->bind(AdminSettingsInterface::class, AdminSettingsRepository::class);
         $this->app->bind(AuditLogInterface::class, AuditLogRepository::class);
         $this->app->bind(AuthInterface::class, AuthRepository::class);

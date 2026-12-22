@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AccountProfileController;
 use App\Http\Controllers\Api\V1\AdminSettingsController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -51,6 +52,11 @@ Route::post('/logout', [AuthController::class, 'destroy'])->middleware('auth:san
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
+
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::get('/account/profile', [AccountProfileController::class, 'show']);
+    Route::put('/account/profile', [AccountProfileController::class, 'update']);
+});
 
 Route::middleware('auth:sanctum')->prefix('admin/settings')->group(function (): void {
     Route::get('/company', [AdminSettingsController::class, 'showCompany'])

@@ -26,7 +26,6 @@ const companyFields = [
     { name: "phone", label: "Téléphone", type: "tel" },
     { name: "email", label: "Adresse e-mail", type: "email" },
     { name: "website", label: "Site web", type: "url" },
-    { name: "logo", label: "Adresse du logo" },
     { name: "city", label: "Ville" },
     { name: "currency", label: "Devise (code ISO)", required: true },
     { name: "timezone", label: "Fuseau horaire", required: true },
@@ -39,6 +38,8 @@ export function CompanyTab() {
     const [isSaving, setIsSaving] = useState(false);
     const [feedback, setFeedback] = useState(null);
     const [validationErrors, setValidationErrors] = useState({});
+    const [logoFile, setLogoFile] = useState(null);
+    const [logoPreview, setLogoPreview] = useState("");
 
     useEffect(() => {
         let isMounted = true;
@@ -69,6 +70,17 @@ export function CompanyTab() {
         };
     }, []);
 
+    useEffect(() => {
+        if (!logoFile) {
+            setLogoPreview("");
+            return undefined;
+        }
+
+        const previewUrl = URL.createObjectURL(logoFile);
+        setLogoPreview(previewUrl);
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [logoFile]);
+
     function updateField(event) {
         const { name, value } = event.target;
         setCompany((currentCompany) => ({ ...currentCompany, [name]: name === "currency" ? value.toUpperCase() : value }));
@@ -81,8 +93,21 @@ export function CompanyTab() {
         setValidationErrors({});
 
         try {
-            const { data } = await axios.put("/api/admin/settings/company", company);
+            const payload = new FormData();
+            Object.entries(company).forEach(([key, value]) => {
+                if (key !== "logo" && key !== "logo_url") {
+                    payload.append(key, value ?? "");
+                }
+            });
+            if (logoFile) {
+                payload.append("logo", logoFile);
+            }
+            payload.append("_method", "PUT");
+
+            const { data } = await axios.post("/api/admin/settings/company", payload);
             setCompany({ ...emptyCompany, ...data.company });
+            setLogoFile(null);
+            window.dispatchEvent(new CustomEvent("company-settings-updated", { detail: data.company }));
             setFeedback({ type: "success", message: data.message });
         } catch (error) {
             setValidationErrors(error.response?.data?.errors ?? {});
@@ -122,6 +147,13 @@ export function CompanyTab() {
                     {companyFields.slice(5).map((field) => (
                         <CompanyInput key={field.name} field={field} value={company[field.name] ?? ""} onChange={updateField} error={validationErrors[field.name]?.[0]} disabled={!canUpdate} />
                     ))}
+                    <label className="space-y-2 sm:col-span-2">
+                        <span className="block text-sm font-medium text-slate-700">Logo de l’entreprise</span>
+                        <input type="file" accept="image/*" onChange={(event) => setLogoFile(event.target.files?.[0] ?? null)} disabled={!canUpdate} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm disabled:cursor-not-allowed disabled:bg-slate-50" />
+                        <span className="block text-xs text-slate-500">Image, 2 Mo maximum.</span>
+                        {(logoPreview || company.logo_url) && <img src={logoPreview || company.logo_url} alt="Aperçu du logo de l’entreprise" className="h-20 w-20 rounded-lg border border-slate-200 bg-white object-contain p-2" />}
+                        {validationErrors.logo?.[0] && <span className="block text-xs text-rose-700">{validationErrors.logo[0]}</span>}
+                    </label>
                     <label className="space-y-2 sm:col-span-2">
                         <span className="block text-sm font-medium text-slate-700">Adresse</span>
                         <textarea

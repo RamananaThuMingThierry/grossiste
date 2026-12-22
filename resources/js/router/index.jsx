@@ -42,6 +42,7 @@ import { WarehouseDetailsPage } from "../features/admin/WarehouseDetailsPage";
 import { SettingsPage } from "../features/admin/settings/SettingsPage";
 import { AuditLogsPage } from "../features/admin/AuditLogsPage";
 import { LoginPage } from "../features/auth/LoginPage";
+import { AccountPage } from "../features/admin/AccountPage";
 import { AdminSectionPage } from "../features/admin/AdminSectionPage";
 import { SuppliersPage } from "../features/admin/SuppliersPage";
 import { SupplierDetailsPage } from "../features/admin/SupplierDetailsPage";
@@ -77,6 +78,10 @@ export const router = createBrowserRouter([
             {
                 path: "dashboard",
                 element: <AdminDashboardPage />,
+            },
+            {
+                path: "account",
+                element: <AccountPage />,
             },
             {
                 path: "settings",
@@ -181,6 +186,22 @@ export const router = createBrowserRouter([
             {
                 path: "packaging/reports",
                 element: <PackagingReportsPage />,
+            },
+            {
+                path: "cash",
+                children: [
+                    { index: true, element: <Navigate to="dashboard" replace /> },
+                    { path: "dashboard", element: <AdminSectionPage title="Gestion de caisse · Tableau de bord" /> },
+                    { path: "registers", element: <AdminSectionPage title="Caisses" /> },
+                    { path: "sessions", element: <AdminSectionPage title="Sessions de caisse" /> },
+                    { path: "movements", element: <AdminSectionPage title="Mouvements de caisse" /> },
+                    { path: "counts", element: <AdminSectionPage title="Comptages de caisse" /> },
+                    { path: "discrepancies", element: <AdminSectionPage title="Écarts de caisse" /> },
+                    { path: "payment-summaries", element: <AdminSectionPage title="Récapitulatif des paiements" /> },
+                    { path: "denominations", element: <AdminSectionPage title="Dénominations monétaires" /> },
+                    { path: "movement-types", element: <AdminSectionPage title="Types de mouvement de caisse" /> },
+                    { path: "register-users", element: <AdminSectionPage title="Accès aux caisses" /> },
+                ],
             },
             {
                 path: "purchases",

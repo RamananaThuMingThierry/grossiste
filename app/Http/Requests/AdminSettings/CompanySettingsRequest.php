@@ -4,6 +4,7 @@ namespace App\Http\Requests\AdminSettings;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rules\File;
 
 class CompanySettingsRequest extends FormRequest
 {
@@ -33,7 +34,7 @@ class CompanySettingsRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
             'website' => ['nullable', 'url', 'max:255'],
-            'logo' => ['nullable', 'string', 'max:255'],
+            'logo' => ['nullable', File::image()->max(2 * 1024)],
             'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/'],
             'timezone' => ['required', 'string', 'timezone'],
         ];

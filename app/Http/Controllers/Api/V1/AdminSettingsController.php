@@ -13,6 +13,7 @@ use App\Models\Role;
 use App\Services\AdminSettingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class AdminSettingsController extends Controller
 {
@@ -121,6 +122,12 @@ class AdminSettingsController extends Controller
     /** @return array<string, mixed>|null */
     private function companyPayload(?CompanySetting $companySetting): ?array
     {
-        return $companySetting?->makeHidden('id')->toArray();
+        if ($companySetting === null) {
+            return null;
+        }
+
+        return array_merge($companySetting->makeHidden('id')->toArray(), [
+            'logo_url' => $companySetting->logo ? Storage::disk('public')->url($companySetting->logo) : null,
+        ]);
     }
 }
