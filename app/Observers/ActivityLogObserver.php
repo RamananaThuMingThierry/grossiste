@@ -3,6 +3,14 @@
 namespace App\Observers;
 
 use App\Models\Brand;
+use App\Models\CashDenomination;
+use App\Models\CashMovement;
+use App\Models\CashMovementType;
+use App\Models\CashRegister;
+use App\Models\CashRegisterUser;
+use App\Models\CashSession;
+use App\Models\CashSessionCount;
+use App\Models\CashSessionCountItem;
 use App\Models\Category;
 use App\Models\CompanySetting;
 use App\Models\Customer;
@@ -99,6 +107,14 @@ class ActivityLogObserver
             Warehouse::class => 'warehouses',
             Role::class => 'roles',
             CompanySetting::class => 'company_settings',
+            CashRegister::class => 'cash_registers',
+            CashMovementType::class => 'cash_movement_types',
+            CashDenomination::class => 'cash_denominations',
+            CashMovement::class => 'cash_movements',
+            CashRegisterUser::class => 'cash_register_users',
+            CashSession::class => 'cash_sessions',
+            CashSessionCount::class => 'cash_session_counts',
+            CashSessionCountItem::class => 'cash_session_counts',
             Category::class => 'categories',
             CustomerType::class => 'customer_types',
             CustomerGroup::class => 'customer_groups',

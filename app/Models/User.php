@@ -56,4 +56,12 @@ class User extends Authenticatable
             ->withPivot(['is_default', 'is_active', 'assigned_by'])
             ->withTimestamps();
     }
+
+    public function cashRegisters(): BelongsToMany
+    {
+        return $this->belongsToMany(CashRegister::class, 'cash_register_users')
+            ->using(CashRegisterUser::class)
+            ->withPivot(['is_active', 'assigned_by', 'assigned_at'])
+            ->withTimestamps();
+    }
 }

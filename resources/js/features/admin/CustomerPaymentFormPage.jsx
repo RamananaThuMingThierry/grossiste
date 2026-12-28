@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
 import axios from "axios";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 const today = new Date().toISOString().slice(0, 10);
 const blankForm = () => ({ customer_encrypted_id: "", payment_method_encrypted_id: "", amount: "", currency: "MGA", external_reference: "", payment_date: today, notes: "", allocations: [] });
@@ -8,6 +8,8 @@ const blankForm = () => ({ customer_encrypted_id: "", payment_method_encrypted_i
 export function CustomerPaymentFormPage() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
+    const location = useLocation();
+    const listPath = location.pathname.startsWith("/cashier/") ? "/cashier/checkout" : "/admin/sales/payments";
     const encryptedId = searchParams.get("encrypted_id");
     const [form, setForm] = useState(blankForm);
     const [customers, setCustomers] = useState([]);
@@ -136,7 +138,7 @@ export function CustomerPaymentFormPage() {
             const { data } = encryptedId
                 ? await axios.put("/api/admin/customer-payments", payload)
                 : await axios.post("/api/admin/customer-payments", payload);
-            navigate("/admin/sales/payments", { state: { successMessage: data.message } });
+            navigate(listPath, { state: { successMessage: data.message } });
         } catch (saveError) {
             setError(saveError.response?.data?.message || "Le règlement n’a pas pu être enregistré.");
             setErrors(saveError.response?.data?.errors || {});
@@ -168,7 +170,7 @@ export function CustomerPaymentFormPage() {
                 {invoices.filter((invoice) => !form.allocations.some((allocation) => allocation.invoice.reference === invoice.reference)).length > 0 ? <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="min-w-[680px] w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Facture à régler</th><th className="px-4 py-3">Échéance</th><th className="px-4 py-3">Solde dû</th><th className="px-4 py-3 text-right">Action</th></tr></thead><tbody className="divide-y divide-slate-100">{invoices.filter((invoice) => !form.allocations.some((allocation) => allocation.invoice.reference === invoice.reference)).map((invoice) => <tr key={invoice.reference}><td className="px-4 py-3"><p className="font-semibold text-slate-900">{invoice.invoice_number}</p><p className="text-xs text-slate-500">{invoice.reference}</p></td><td className="px-4 py-3 text-slate-600">{formatDate(invoice.due_date)}</td><td className="px-4 py-3 font-medium">{money(invoice.remaining_amount, form.currency)}</td><td className="px-4 py-3 text-right"><button type="button" onClick={() => addInvoice(invoice)} className="rounded-lg border border-emerald-800 px-3 py-2 text-xs font-semibold text-emerald-800">Ajouter</button></td></tr>)}</tbody></table></div> : <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-500">{!customer ? "Sélectionnez un client pour afficher ses factures." : invoices.length === 0 ? "Aucune facture validée avec un solde dû dans cette devise." : "Toutes les factures disponibles sont ajoutées à la répartition."}</p>}
                 <div className="ml-auto max-w-sm space-y-2 rounded-xl bg-slate-50 p-4 text-sm"><Summary label="Montant du règlement" amount={form.amount} currency={form.currency} /><Summary label="Total réparti" amount={allocatedAmount} currency={form.currency} /><Summary label="Montant non réparti" amount={unallocatedAmount} currency={form.currency} strong /></div>
             </section>
-            <footer className="flex flex-wrap justify-end gap-3"><Link to="/admin/sales/payments" className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">Retour</Link><button type="submit" disabled={saving || !form.allocations.length} className="rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-50">{saving ? "Enregistrement…" : "Enregistrer le brouillon"}</button></footer>
+            <footer className="flex flex-wrap justify-end gap-3"><Link to={listPath} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">Retour</Link><button type="submit" disabled={saving || !form.allocations.length} className="rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-50">{saving ? "Enregistrement…" : "Enregistrer le brouillon"}</button></footer>
         </form>
     </div>;
 }

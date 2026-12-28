@@ -38,6 +38,16 @@ class AccountProfileController extends Controller
             'last_login_at' => $user->last_login_at,
             'created_at' => $user->created_at,
             'roles' => $user->roles->pluck('name')->values(),
+            'warehouses' => $user->warehouses()
+                ->wherePivot('is_active', true)
+                ->orderBy('warehouses.name')
+                ->get(['warehouses.code', 'warehouses.name'])
+                ->map(fn ($warehouse): array => [
+                    'code' => $warehouse->code,
+                    'name' => $warehouse->name,
+                    'is_default' => (bool) $warehouse->pivot->is_default,
+                ])
+                ->values(),
         ];
     }
 }

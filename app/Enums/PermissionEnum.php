@@ -190,6 +190,43 @@ enum PermissionEnum: string
     // Audit
     case AUDIT_LOGS_VIEW = 'audit_logs.view';
 
+    // Cash registers
+    case CashRegistersView = 'cash_registers.view';
+    case CashRegistersCreate = 'cash_registers.create';
+    case CashRegistersUpdate = 'cash_registers.update';
+    case CashRegistersDelete = 'cash_registers.delete';
+    case CashRegistersRestore = 'cash_registers.restore';
+    case CashRegistersAssignUsers = 'cash_registers.assign_users';
+
+    // Cash sessions
+    case CashSessionsView = 'cash_sessions.view';
+    case CashSessionsOpen = 'cash_sessions.open';
+    case CashSessionsClose = 'cash_sessions.close';
+    case CashSessionsValidate = 'cash_sessions.validate';
+    case CashSessionsCancel = 'cash_sessions.cancel';
+
+    // Cash session counts
+    case CashSessionCountsView = 'cash_session_counts.view';
+    case CashSessionCountsCreate = 'cash_session_counts.create';
+    case CashSessionCountsVerify = 'cash_session_counts.verify';
+
+    // Cash denominations
+    case CashDenominationsView = 'cash_denominations.view';
+    case CashDenominationsCreate = 'cash_denominations.create';
+    case CashDenominationsUpdate = 'cash_denominations.update';
+    case CashDenominationsDelete = 'cash_denominations.delete';
+
+    // Cash movement types
+    case CashMovementTypesView = 'cash_movement_types.view';
+    case CashMovementTypesCreate = 'cash_movement_types.create';
+    case CashMovementTypesUpdate = 'cash_movement_types.update';
+    case CashMovementTypesDelete = 'cash_movement_types.delete';
+
+    // Cash movements
+    case CashMovementsView = 'cash_movements.view';
+    case CashMovementsCreate = 'cash_movements.create';
+    case CashMovementsReverse = 'cash_movements.reverse';
+
     // Reports
     case REPORTS_VIEW = 'reports.view';
     case REPORTS_EXPORT = 'reports.export';

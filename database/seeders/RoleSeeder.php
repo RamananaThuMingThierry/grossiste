@@ -45,6 +45,31 @@ class RoleSeeder extends Seeder
             PermissionEnum::WAREHOUSES_DELETE,
             PermissionEnum::WAREHOUSES_RESTORE,
             PermissionEnum::WAREHOUSES_ASSIGN_USERS,
+            PermissionEnum::CashRegistersView,
+            PermissionEnum::CashRegistersCreate,
+            PermissionEnum::CashRegistersUpdate,
+            PermissionEnum::CashRegistersDelete,
+            PermissionEnum::CashRegistersRestore,
+            PermissionEnum::CashRegistersAssignUsers,
+            PermissionEnum::CashSessionsView,
+            PermissionEnum::CashSessionsOpen,
+            PermissionEnum::CashSessionsClose,
+            PermissionEnum::CashSessionsValidate,
+            PermissionEnum::CashSessionsCancel,
+            PermissionEnum::CashSessionCountsView,
+            PermissionEnum::CashSessionCountsCreate,
+            PermissionEnum::CashSessionCountsVerify,
+            PermissionEnum::CashDenominationsView,
+            PermissionEnum::CashDenominationsCreate,
+            PermissionEnum::CashDenominationsUpdate,
+            PermissionEnum::CashDenominationsDelete,
+            PermissionEnum::CashMovementTypesView,
+            PermissionEnum::CashMovementTypesCreate,
+            PermissionEnum::CashMovementTypesUpdate,
+            PermissionEnum::CashMovementTypesDelete,
+            PermissionEnum::CashMovementsView,
+            PermissionEnum::CashMovementsCreate,
+            PermissionEnum::CashMovementsReverse,
             PermissionEnum::CATEGORIES_VIEW,
             PermissionEnum::CATEGORIES_CREATE,
             PermissionEnum::CATEGORIES_UPDATE,
@@ -131,14 +156,21 @@ class RoleSeeder extends Seeder
             PermissionEnum::PACKAGING_REPORTS_EXPORT,
         ]);
 
-        foreach ([
-            RoleEnum::CASHIER,
-            RoleEnum::DELIVERY_AGENT,
-        ] as $role) {
-            $this->assignPermissions($role, [
-                PermissionEnum::DASHBOARD_VIEW,
-            ]);
-        }
+        $this->assignPermissions(RoleEnum::CASHIER, [
+            PermissionEnum::DASHBOARD_VIEW,
+            PermissionEnum::CATEGORIES_VIEW,
+            PermissionEnum::CustomerPaymentsCreate,
+            PermissionEnum::CustomersView,
+            PermissionEnum::CustomersCreate,
+            PermissionEnum::CashSessionsView,
+            PermissionEnum::CashSessionsOpen,
+            PermissionEnum::CashSessionsClose,
+            PermissionEnum::CashSessionCountsView,
+            PermissionEnum::CashSessionCountsCreate,
+            PermissionEnum::CashMovementsView,
+            PermissionEnum::CashMovementsCreate,
+        ]);
+        $this->assignPermissions(RoleEnum::DELIVERY_AGENT, [PermissionEnum::DASHBOARD_VIEW]);
 
         foreach ([
             RoleEnum::STOCK_MANAGER,

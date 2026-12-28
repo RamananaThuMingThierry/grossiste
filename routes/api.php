@@ -5,6 +5,12 @@ use App\Http\Controllers\Api\V1\AdminSettingsController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BrandManagementController;
+use App\Http\Controllers\Api\V1\CashDenominationManagementController;
+use App\Http\Controllers\Api\V1\CashMovementManagementController;
+use App\Http\Controllers\Api\V1\CashMovementTypeManagementController;
+use App\Http\Controllers\Api\V1\CashRegisterManagementController;
+use App\Http\Controllers\Api\V1\CashSessionCountManagementController;
+use App\Http\Controllers\Api\V1\CashSessionManagementController;
 use App\Http\Controllers\Api\V1\CategoryManagementController;
 use App\Http\Controllers\Api\V1\CustomerAccountManagementController;
 use App\Http\Controllers\Api\V1\CustomerDocumentManagementController;
@@ -180,7 +186,7 @@ Route::middleware('auth:sanctum')->prefix('admin/customer-invoices')->group(func
 });
 
 Route::middleware('auth:sanctum')->prefix('admin/customer-payments')->group(function (): void {
-    Route::get('/options', [CustomerPaymentManagementController::class, 'options'])->middleware('permission:customer_payments.create|customer_payments.update');
+    Route::get('/options', [CustomerPaymentManagementController::class, 'options'])->middleware('permission:customer_payments.create|customer_payments.update|cash_sessions.view');
     Route::get('/details', [CustomerPaymentManagementController::class, 'details'])->middleware('permission:customer_payments.view');
     Route::post('/validate', [CustomerPaymentManagementController::class, 'validatePayment'])->middleware('permission:customer_payments.validate');
     Route::post('/cancel', [CustomerPaymentManagementController::class, 'cancel'])->middleware('permission:customer_payments.cancel');
@@ -282,8 +288,58 @@ Route::middleware('auth:sanctum')->prefix('admin/warehouses')->group(function ()
         ->middleware('permission:warehouses.assign_users');
 });
 
+Route::middleware('auth:sanctum')->prefix('admin/cash/registers')->group(function (): void {
+    Route::get('/', [CashRegisterManagementController::class, 'index'])->middleware('permission:cash_registers.view');
+    Route::post('/', [CashRegisterManagementController::class, 'store'])->middleware('permission:cash_registers.create');
+    Route::put('/', [CashRegisterManagementController::class, 'update'])->middleware('permission:cash_registers.update');
+    Route::delete('/', [CashRegisterManagementController::class, 'destroy'])->middleware('permission:cash_registers.delete');
+    Route::post('/restore', [CashRegisterManagementController::class, 'restore'])->middleware('permission:cash_registers.restore');
+    Route::get('/assignment-options', [CashRegisterManagementController::class, 'assignmentOptions'])->middleware('permission:cash_registers.assign_users');
+    Route::put('/users', [CashRegisterManagementController::class, 'assignUsers'])->middleware('permission:cash_registers.assign_users');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/cash/sessions')->group(function (): void {
+    Route::get('/', [CashSessionManagementController::class, 'index'])->middleware('permission:cash_sessions.view');
+    Route::get('/open-options', [CashSessionManagementController::class, 'openOptions'])->middleware('permission:cash_sessions.open');
+    Route::post('/', [CashSessionManagementController::class, 'store'])->middleware('permission:cash_sessions.open');
+    Route::put('/close', [CashSessionManagementController::class, 'close'])->middleware('permission:cash_sessions.close');
+    Route::post('/validate', [CashSessionManagementController::class, 'validateSession'])->middleware('permission:cash_sessions.validate');
+    Route::post('/cancel', [CashSessionManagementController::class, 'cancel'])->middleware('permission:cash_sessions.cancel');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/cash/counts')->group(function (): void {
+    Route::get('/', [CashSessionCountManagementController::class, 'index'])->middleware('permission:cash_session_counts.view');
+    Route::post('/', [CashSessionCountManagementController::class, 'store'])->middleware('permission:cash_session_counts.create');
+    Route::put('/', [CashSessionCountManagementController::class, 'update'])->middleware('permission:cash_session_counts.create');
+    Route::post('/submit', [CashSessionCountManagementController::class, 'submit'])->middleware('permission:cash_session_counts.create');
+    Route::post('/verify', [CashSessionCountManagementController::class, 'verify'])->middleware('permission:cash_session_counts.verify');
+    Route::post('/reject', [CashSessionCountManagementController::class, 'reject'])->middleware('permission:cash_session_counts.verify');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/cash/denominations')->group(function (): void {
+    Route::get('/', [CashDenominationManagementController::class, 'index'])->middleware('permission:cash_denominations.view');
+    Route::post('/', [CashDenominationManagementController::class, 'store'])->middleware('permission:cash_denominations.create');
+    Route::put('/', [CashDenominationManagementController::class, 'update'])->middleware('permission:cash_denominations.update');
+    Route::delete('/', [CashDenominationManagementController::class, 'destroy'])->middleware('permission:cash_denominations.delete');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/cash/movement-types')->group(function (): void {
+    Route::get('/', [CashMovementTypeManagementController::class, 'index'])->middleware('permission:cash_movement_types.view');
+    Route::post('/', [CashMovementTypeManagementController::class, 'store'])->middleware('permission:cash_movement_types.create');
+    Route::put('/', [CashMovementTypeManagementController::class, 'update'])->middleware('permission:cash_movement_types.update');
+    Route::delete('/', [CashMovementTypeManagementController::class, 'destroy'])->middleware('permission:cash_movement_types.delete');
+});
+
+Route::middleware('auth:sanctum')->prefix('admin/cash/movements')->group(function (): void {
+    Route::get('/', [CashMovementManagementController::class, 'index'])->middleware('permission:cash_movements.view');
+    Route::get('/options', [CashMovementManagementController::class, 'options'])->middleware('permission:cash_movements.create');
+    Route::get('/attachment', [CashMovementManagementController::class, 'attachment'])->middleware('permission:cash_movements.view');
+    Route::post('/', [CashMovementManagementController::class, 'store'])->middleware('permission:cash_movements.create');
+    Route::post('/reverse', [CashMovementManagementController::class, 'reverse'])->middleware('permission:cash_movements.reverse');
+});
+
 Route::middleware('auth:sanctum')->prefix('admin/categories')->group(function (): void {
-    Route::get('/', [CategoryManagementController::class, 'index'])->middleware('permission:categories.view');
+    Route::get('/', [CategoryManagementController::class, 'index'])->middleware('permission:categories.view|cash_sessions.view');
     Route::get('/details', [CategoryManagementController::class, 'details'])->middleware('permission:categories.view');
     Route::post('/', [CategoryManagementController::class, 'store'])->middleware('permission:categories.create');
     Route::get('/products', [CategoryManagementController::class, 'products']);
@@ -362,8 +418,8 @@ Route::middleware('auth:sanctum')->prefix('admin/customers')->group(function ():
     Route::post('/addresses', [CustomerManagementController::class, 'storeAddress'])->middleware('permission:customers.update');
     Route::put('/addresses', [CustomerManagementController::class, 'updateAddress'])->middleware('permission:customers.update');
     Route::delete('/addresses', [CustomerManagementController::class, 'destroyAddress'])->middleware('permission:customers.delete');
-    Route::get('/', [CustomerManagementController::class, 'index'])->middleware('permission:customers.view');
-    Route::post('/', [CustomerManagementController::class, 'store'])->middleware('permission:customers.create');
+    Route::get('/', [CustomerManagementController::class, 'index'])->middleware('permission:customers.view|cash_sessions.view');
+    Route::post('/', [CustomerManagementController::class, 'store'])->middleware('permission:customers.create|cash_sessions.view');
     Route::put('/', [CustomerManagementController::class, 'update'])->middleware('permission:customers.update');
     Route::delete('/', [CustomerManagementController::class, 'destroy'])->middleware('permission:customers.delete');
     Route::post('/restore', [CustomerManagementController::class, 'restore'])->middleware('permission:customers.restore');

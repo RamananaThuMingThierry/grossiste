@@ -41,7 +41,9 @@ class CategoryManagementRepository implements CategoryManagementInterface
     public function paginateCategories(array $filters, int $perPage): LengthAwarePaginator
     {
         return Category::query()
-            ->with('parent:id,name')
+            ->with(['parent:id,name,code', 'children' => function (HasMany $query): void {
+                $query->where('is_active', true)->orderBy('sort_order')->orderBy('name');
+            }])
             ->withCount('children')
             ->whereNull('parent_id')
             ->when($filters['trashed'] ?? false, fn (Builder $query) => $query->onlyTrashed())
@@ -83,8 +85,8 @@ class CategoryManagementRepository implements CategoryManagementInterface
     private function catalogueProductsQuery(array $filters): Builder
     {
         return Product::query()
-            ->select('products.id', 'products.category_id', 'products.code', 'products.name', 'products.image', 'products.is_active', 'products.created_at')
-            ->with(['category:id,name,parent_id', 'category.parent:id,name', 'primaryImage:id,product_id,path,disk,alt_text'])
+            ->select('products.id', 'products.category_id', 'products.base_unit_id', 'products.code', 'products.name', 'products.image', 'products.is_active', 'products.created_at')
+            ->with(['category:id,name,parent_id,code', 'category.parent:id,name,parent_id,code', 'primaryImage:id,product_id,path,disk,alt_text', 'baseUnit:id,name,symbol', 'baseProductUnit:id,product_id', 'baseProductUnit.price', 'productUnits.unit:id,name,symbol', 'productUnits.price', 'productUnits.previewImage:id,product_id,product_unit_id,path,disk,alt_text,is_primary,sort_order'])
             ->when(isset($filters['status']), fn (Builder $query): Builder => $query->where('products.is_active', $filters['status'] === 'active'))
             ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('products.created_at', '>=', $filters['date_from']))
             ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('products.created_at', '<=', $filters['date_to']))

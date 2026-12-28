@@ -12,7 +12,8 @@ class CustomerRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can($this->isMethod('put') ? 'customers.update' : 'customers.create') ?? false;
+        return ($this->user()?->can($this->isMethod('put') ? 'customers.update' : 'customers.create') ?? false)
+            || ($this->isMethod('post') && ($this->user()?->can('cash_sessions.view') ?? false));
     }
 
     /**

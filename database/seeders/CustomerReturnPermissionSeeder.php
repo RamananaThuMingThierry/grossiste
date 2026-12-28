@@ -18,6 +18,11 @@ class CustomerReturnPermissionSeeder extends Seeder
         foreach ([RoleEnum::SUPER_ADMIN, RoleEnum::ADMIN] as $role) {
             Role::findByName($role->value, 'web')->givePermissionTo($permissions);
         }
+        Role::findByName(RoleEnum::CASHIER->value, 'web')->givePermissionTo([
+            PermissionEnum::CustomerReturnsView->value,
+            PermissionEnum::CustomerReturnsCreate->value,
+            PermissionEnum::CustomerReturnsUpdate->value,
+        ]);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }

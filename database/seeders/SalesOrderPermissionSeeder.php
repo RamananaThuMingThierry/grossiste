@@ -30,6 +30,12 @@ class SalesOrderPermissionSeeder extends Seeder
             Role::findByName($roleEnum->value, 'web')->givePermissionTo($permissions);
         }
 
+        Role::findByName(RoleEnum::CASHIER->value, 'web')->givePermissionTo([
+            PermissionEnum::SalesOrdersView->value,
+            PermissionEnum::SalesOrdersCreate->value,
+            PermissionEnum::SalesOrdersUpdate->value,
+        ]);
+
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }

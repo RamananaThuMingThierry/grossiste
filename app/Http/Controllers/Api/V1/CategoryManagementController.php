@@ -598,6 +598,7 @@ class CategoryManagementController extends Controller
             'encrypted_id' => $category->encrypted_id,
             'parent_encrypted_id' => $category->parent?->encrypted_id,
             'parent_name' => $category->parent?->name,
+            'parent_code' => $category->parent?->code,
             'code' => $category->code,
             'name' => $category->name,
             'slug' => $category->slug,
@@ -605,6 +606,15 @@ class CategoryManagementController extends Controller
             'image_url' => $category->image ? Storage::disk('public')->url($category->image) : null,
             'sort_order' => $category->sort_order,
             'children_count' => $category->children_count ?? 0,
+            'children' => $category->relationLoaded('children')
+                ? $category->children->map(fn (Category $child): array => [
+                    'encrypted_id' => $child->encrypted_id,
+                    'parent_code' => $category->code,
+                    'code' => $child->code,
+                    'name' => $child->name,
+                    'image_url' => $child->image ? Storage::disk('public')->url($child->image) : null,
+                ])->values()
+                : [],
             'products_count' => 0,
             'direct_products_count' => 0,
             'is_active' => $category->is_active,
@@ -691,14 +701,37 @@ class CategoryManagementController extends Controller
     /** @return array<string, mixed> */
     private function catalogueProductPayload(Product $product): array
     {
+        $productImageUrl = $product->primaryImage
+            ? Storage::disk($product->primaryImage->disk)->url($product->primaryImage->path)
+            : ($product->image ? Storage::disk('public')->url($product->image) : null);
+
         return [
             ...$product->only(['encrypted_id', 'code', 'name', 'is_active']),
+            'reference_price' => $product->baseProductUnit?->price?->reference_price,
+            'currency' => $product->baseProductUnit?->price?->currency,
             'created_at' => $product->created_at?->toDateString(),
+            'units' => $product->productUnits
+                ->where('is_active', true)
+                ->map(fn (ProductUnit $unit): array => [
+                    'encrypted_id' => $unit->encrypted_id,
+                    'name' => $unit->name ?: $unit->unit?->name,
+                    'symbol' => $unit->unit?->symbol,
+                    'conversion_factor' => $unit->conversion_factor,
+                    'price' => $unit->price?->reference_price,
+                    'currency' => $unit->price?->currency,
+                    'image' => $this->previewImagePayload($unit->previewImage, $productImageUrl),
+                    'is_base' => $unit->is_base,
+                    'is_default' => $unit->is_default,
+                ])
+                ->values(),
             'category' => $product->category ? [
                 ...$product->category->only(['encrypted_id', 'name']),
+                'code' => $product->category->code,
+                'parent_encrypted_id' => $product->category->parent?->encrypted_id,
                 'parent_name' => $product->category->parent?->name,
+                'parent_code' => $product->category->parent?->code,
             ] : null,
-            'image' => $this->previewImagePayload($product->primaryImage, $product->image ? Storage::disk('public')->url($product->image) : null),
+            'image' => $this->previewImagePayload($product->primaryImage, $productImageUrl),
         ];
     }
 

@@ -44,6 +44,17 @@ import { AuditLogsPage } from "../features/admin/AuditLogsPage";
 import { LoginPage } from "../features/auth/LoginPage";
 import { AccountPage } from "../features/admin/AccountPage";
 import { AdminSectionPage } from "../features/admin/AdminSectionPage";
+import { CashRegistersPage } from "../features/admin/CashRegistersPage";
+import { CashRegisterUsersPage } from "../features/admin/CashRegisterUsersPage";
+import { CashSessionsPage } from "../features/admin/CashSessionsPage";
+import { CashSessionStartPage } from "../features/cashier/CashSessionStartPage";
+import { CashierDashboardPage } from "../features/cashier/CashierDashboardPage";
+import { CashierCheckoutPage } from "../features/cashier/CashierCheckoutPage";
+import { CashierLayout } from "../layouts/CashierLayout";
+import { CashSessionCountsPage } from "../features/admin/CashSessionCountsPage";
+import { CashMovementTypesPage } from "../features/admin/CashMovementTypesPage";
+import { CashDenominationsPage } from "../features/admin/CashDenominationsPage";
+import { CashMovementsPage } from "../features/admin/CashMovementsPage";
 import { SuppliersPage } from "../features/admin/SuppliersPage";
 import { SupplierDetailsPage } from "../features/admin/SupplierDetailsPage";
 import { PurchaseOrdersPage } from "../features/admin/PurchaseOrdersPage";
@@ -66,6 +77,29 @@ export const router = createBrowserRouter([
     {
         path: "/login",
         element: <LoginPage />,
+    },
+    {
+        path: "/cashier/session-start",
+        element: <CashSessionStartPage />,
+    },
+    {
+        path: "/cashier",
+        element: <CashierLayout />,
+        children: [
+            { index: true, element: <Navigate to="/cashier/dashboard" replace /> },
+            { path: "dashboard", element: <CashierDashboardPage /> },
+            { path: "checkout", element: <CashierCheckoutPage /> },
+            { path: "checkout/new", element: <CustomerPaymentFormPage /> },
+            { path: "checkout/edit", element: <CustomerPaymentFormPage /> },
+            { path: "transactions", element: <CashMovementsPage /> },
+            { path: "orders", element: <SalesOrdersPage /> },
+            { path: "orders/new", element: <SalesOrderFormPage /> },
+            { path: "orders/edit", element: <SalesOrderFormPage /> },
+            { path: "returns", element: <CustomerReturnsPage /> },
+            { path: "returns/new", element: <CustomerReturnFormPage /> },
+            { path: "returns/edit", element: <CustomerReturnFormPage /> },
+            { path: "counts", element: <CashSessionCountsPage /> },
+        ],
     },
     {
         path: "/admin",
@@ -192,15 +226,15 @@ export const router = createBrowserRouter([
                 children: [
                     { index: true, element: <Navigate to="dashboard" replace /> },
                     { path: "dashboard", element: <AdminSectionPage title="Gestion de caisse · Tableau de bord" /> },
-                    { path: "registers", element: <AdminSectionPage title="Caisses" /> },
-                    { path: "sessions", element: <AdminSectionPage title="Sessions de caisse" /> },
-                    { path: "movements", element: <AdminSectionPage title="Mouvements de caisse" /> },
-                    { path: "counts", element: <AdminSectionPage title="Comptages de caisse" /> },
+                    { path: "registers", element: <CashRegistersPage /> },
+                    { path: "sessions", element: <CashSessionsPage /> },
+                    { path: "movements", element: <CashMovementsPage /> },
+                    { path: "counts", element: <CashSessionCountsPage /> },
                     { path: "discrepancies", element: <AdminSectionPage title="Écarts de caisse" /> },
                     { path: "payment-summaries", element: <AdminSectionPage title="Récapitulatif des paiements" /> },
-                    { path: "denominations", element: <AdminSectionPage title="Dénominations monétaires" /> },
-                    { path: "movement-types", element: <AdminSectionPage title="Types de mouvement de caisse" /> },
-                    { path: "register-users", element: <AdminSectionPage title="Accès aux caisses" /> },
+                    { path: "denominations", element: <CashDenominationsPage /> },
+                    { path: "movement-types", element: <CashMovementTypesPage /> },
+                    { path: "register-users", element: <CashRegisterUsersPage /> },
                 ],
             },
             {

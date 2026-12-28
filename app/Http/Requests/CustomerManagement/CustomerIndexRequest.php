@@ -12,7 +12,8 @@ class CustomerIndexRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can('customers.view') ?? false;
+        return ($this->user()?->can('customers.view') ?? false)
+            || ($this->user()?->can('cash_sessions.view') ?? false);
     }
 
     /**

@@ -61,7 +61,7 @@ return new class extends Migration
             $table->unique([
                 'cash_session_id',
                 'payment_method_id',
-            ]);
+            ], 'cash_payment_summaries_session_method_unique');
         });
     }
 

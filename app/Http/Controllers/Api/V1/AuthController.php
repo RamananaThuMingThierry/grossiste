@@ -50,6 +50,7 @@ class AuthController extends Controller
                 'encrypted_id' => $user->encrypted_id,
                 'name' => $user->name,
                 'matricule' => $user->matricule,
+                'roles' => $user->roles->pluck('name')->values(),
             ],
         ]);
     }

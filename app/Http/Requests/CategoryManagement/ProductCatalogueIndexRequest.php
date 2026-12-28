@@ -10,7 +10,7 @@ class ProductCatalogueIndexRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('categories.view');
+        return $this->user()->can('categories.view') || $this->user()->can('cash_sessions.view');
     }
 
     /** @return array<string, list<In|string>> */

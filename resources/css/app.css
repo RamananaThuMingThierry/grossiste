@@ -12,6 +12,24 @@
     width: 100%;
 }
 
+.category-scroll {
+    scrollbar-color: rgb(148 163 184 / 65%) transparent;
+    scrollbar-width: thin;
+}
+
+.category-scroll::-webkit-scrollbar {
+    height: 4px;
+}
+
+.category-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.category-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: rgb(148 163 184 / 65%);
+}
+
 .control {
     display: block;
     width: 100%;

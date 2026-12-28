@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 const blankLine = () => ({ line_type: "PRODUCT", product_encrypted_id: "", product_unit_encrypted_id: "", item_reference: "", product_name: "", description: "", document_unit: "", conversion_factor: "1", document_quantity: "1", base_quantity: "1", document_unit_price: "0", discount_amount: "0", tax_rate: "0", notes: "" });
 const today = new Date().toISOString().slice(0, 10);
@@ -8,6 +8,8 @@ const emptyForm = { customer_encrypted_id: "", warehouse_encrypted_id: "", exter
 
 export function SalesOrderFormPage() {
     const navigate = useNavigate();
+    const location = useLocation();
+    const listPath = location.pathname.startsWith("/cashier/") ? "/cashier/orders" : "/admin/sales/orders";
     const [searchParams] = useSearchParams();
     const encryptedId = searchParams.get("encrypted_id");
     const [form, setForm] = useState(emptyForm);
@@ -95,7 +97,7 @@ export function SalesOrderFormPage() {
             const { data } = encryptedId
                 ? await axios.put("/api/admin/sales-orders", payload)
                 : await axios.post("/api/admin/sales-orders", payload);
-            navigate("/admin/sales/orders", { replace: true, state: { feedback: data.message } });
+            navigate(listPath, { replace: true, state: { feedback: data.message } });
         } catch (error) {
             setErrors(error.response?.data?.errors ?? {});
             setErrorMessage(error.response?.data?.message ?? "La commande n’a pas pu être enregistrée.");
@@ -105,10 +107,10 @@ export function SalesOrderFormPage() {
     }
 
     if (loading) return <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Chargement du formulaire…</p>;
-    if (!allowed) return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6"><p role="alert" className="text-sm text-rose-700">{errorMessage || "Vous n’avez pas accès à ce formulaire."}</p><Link to="/admin/sales/orders" className="text-sm font-semibold text-emerald-800">Retour aux commandes</Link></section>;
+    if (!allowed) return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6"><p role="alert" className="text-sm text-rose-700">{errorMessage || "Vous n’avez pas accès à ce formulaire."}</p><Link to={listPath} className="text-sm font-semibold text-emerald-800">Retour aux commandes</Link></section>;
 
     return <div className="space-y-6">
-        <header><Link to="/admin/sales/orders" className="text-sm font-medium text-slate-500 hover:text-emerald-800">← Commandes clients</Link><h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">{encryptedId ? "Modifier la commande client" : "Nouvelle commande client"}</h1><p className="mt-1 text-sm text-slate-500">Les commandes sont enregistrées en brouillon avant validation.</p></header>
+        <header><Link to={listPath} className="text-sm font-medium text-slate-500 hover:text-emerald-800">← Commandes clients</Link><h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">{encryptedId ? "Modifier la commande client" : "Nouvelle commande client"}</h1><p className="mt-1 text-sm text-slate-500">Les commandes sont enregistrées en brouillon avant validation.</p></header>
         {errorMessage && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{errorMessage}</p>}
         <form onSubmit={save} className="space-y-5">
             <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
@@ -128,7 +130,7 @@ export function SalesOrderFormPage() {
                 {errors.items?.[0] && <p role="alert" className="text-sm text-rose-700">{errors.items[0]}</p>}
             </section>
             <section className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-5 text-right text-sm sm:ml-auto sm:w-80"><p>Sous-total : {money(totals.subtotal)}</p><p>Remises : {money(totals.discount)}</p><p>Taxes : {money(totals.tax)}</p><p>Livraison : {money(totals.shipping)}</p><p className="border-t border-slate-200 pt-2 text-base font-bold">Total : {money(totals.total)}</p></section>
-            <footer className="flex flex-wrap justify-end gap-3"><Link to="/admin/sales/orders" className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">Annuler</Link><button type="submit" disabled={saving} className="rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-50">{saving ? "Enregistrement…" : "Enregistrer le brouillon"}</button></footer>
+            <footer className="flex flex-wrap justify-end gap-3"><Link to={listPath} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">Annuler</Link><button type="submit" disabled={saving} className="rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-50">{saving ? "Enregistrement…" : "Enregistrer le brouillon"}</button></footer>
         </form>
     </div>;
 }

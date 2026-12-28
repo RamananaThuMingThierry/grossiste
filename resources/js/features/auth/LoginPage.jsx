@@ -18,12 +18,13 @@ export function LoginPage() {
         try {
             await axios.get("/sanctum/csrf-cookie");
 
-            const response = await axios.post("/api/login", {
+            const { data } = await axios.post("/api/login", {
                 matricule: matricule.trim(),
                 password,
             });
 
-            navigate("/admin/dashboard", { replace: true });
+            const isCashier = data.user.roles?.includes("CASHIER") ?? false;
+            navigate(isCashier ? "/cashier/session-start" : "/admin/dashboard", { replace: true });
             setPassword("");
         } catch (error) {
             const validationMessage = error.response?.data?.errors?.matricule?.[0];

@@ -11,6 +11,14 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('cash_session_count_items')) {
+            Schema::table('cash_session_count_items', function (Blueprint $table): void {
+                $table->unique(['cash_session_count_id', 'cash_denomination_id'], 'cash_count_items_count_denomination_unique');
+            });
+
+            return;
+        }
+
         Schema::create('cash_session_count_items', function (Blueprint $table) {
             $table->id();
 
@@ -36,7 +44,7 @@ return new class extends Migration
             $table->unique([
                 'cash_session_count_id',
                 'cash_denomination_id',
-            ]);
+            ], 'cash_count_items_count_denomination_unique');
         });
     }
 

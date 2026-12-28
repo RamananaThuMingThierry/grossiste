@@ -18,6 +18,12 @@ class CustomerPaymentPermissionSeeder extends Seeder
         foreach ([RoleEnum::SUPER_ADMIN, RoleEnum::ADMIN] as $role) {
             Role::findByName($role->value, 'web')->givePermissionTo($permissions);
         }
+        Role::findByName(RoleEnum::CASHIER->value, 'web')->givePermissionTo([
+            PermissionEnum::CustomerPaymentsView->value,
+            PermissionEnum::CustomerPaymentsCreate->value,
+            PermissionEnum::CustomerPaymentsUpdate->value,
+            PermissionEnum::CustomerPaymentsValidate->value,
+        ]);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 }

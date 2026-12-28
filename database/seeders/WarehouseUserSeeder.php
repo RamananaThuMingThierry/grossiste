@@ -31,5 +31,15 @@ class WarehouseUserSeeder extends Seeder
                 ],
             );
         }
+
+        $cashier = User::query()->where('matricule', 'USR-0004')->first();
+        $mainWarehouse = Warehouse::query()->where('code', 'DEPOT-001')->first();
+
+        if ($cashier !== null && $mainWarehouse !== null) {
+            WarehouseUser::query()->updateOrCreate(
+                ['warehouse_id' => $mainWarehouse->id, 'user_id' => $cashier->id],
+                ['is_default' => true, 'is_active' => true, 'assigned_by' => $administrator->id],
+            );
+        }
     }
 }

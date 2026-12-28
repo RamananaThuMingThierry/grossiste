@@ -8,7 +8,7 @@ class ProductStockCatalogueIndexRequest extends ProductCatalogueIndexRequest
 {
     public function authorize(): bool
     {
-        return parent::authorize() && $this->user()->can('categories.update');
+        return parent::authorize();
     }
 
     /** @return array<string, list<In|string>> */
