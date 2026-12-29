@@ -75,6 +75,8 @@ export function CashierCheckoutPage() {
                 : item.category?.code === category || categoryParents.get(item.category?.code) === category);
         return categoryMatches && `${item.name} ${item.code}`.toLocaleLowerCase("fr").includes(search.toLocaleLowerCase("fr"));
     });
+    const productSubtotal = cart.filter((item) => !item.is_packaging_line).reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const consignmentTotal = cart.filter((item) => item.is_packaging_line).reduce((sum, item) => sum + item.price * item.quantity, 0);
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const discountAmount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
     const taxable = subtotal - discountAmount;
@@ -85,15 +87,65 @@ export function CashierCheckoutPage() {
     function addProduct(product, unit) {
         const price = Number(unit.price ?? (unit.is_base ? product.reference_price : 0));
         const cartId = `${product.encrypted_id}:${unit.encrypted_id}`;
+        const conversionFactor = Number(unit.conversion_factor) || 1;
+        const packagings = (product.packagings ?? [])
+            .filter((packaging) => packaging.is_deposit_required && Number(packaging.deposit_amount) > 0)
+            .map((packaging) => {
+                const quantityPerPackaging = Number(packaging.quantity_per_packaging) || 1;
+                const quantityPerUnit = Math.max(0, Math.round(conversionFactor / quantityPerPackaging));
+                return {
+                    ...packaging,
+                    quantity_per_unit: quantityPerUnit,
+                };
+            })
+            .filter((packaging) => packaging.quantity_per_unit > 0);
         setCart((current) => {
             const existing = current.find((item) => item.encrypted_id === cartId);
-            if (existing) return current.map((item) => item.encrypted_id === cartId ? { ...item, quantity: item.quantity + 1 } : item);
-            return [...current, { encrypted_id: cartId, name: product.name, unit_name: unit.name, image: product.image?.url, price, quantity: 1 }];
+            const next = existing
+                ? current.map((item) => item.encrypted_id === cartId ? { ...item, quantity: item.quantity + 1 } : item)
+                : [...current, { encrypted_id: cartId, name: product.name, unit_name: unit.name, image: unit.image?.url || product.image?.url, image_alt: unit.image?.alt_text || product.image?.alt_text || product.name, price, quantity: 1 }];
+
+            return packagings.reduce((items, packaging) => {
+                const packagingId = `packaging:${cartId}:${packaging.encrypted_id}`;
+                const existingPackaging = items.find((item) => item.encrypted_id === packagingId);
+                if (existingPackaging) {
+                    return items.map((item) => item.encrypted_id === packagingId
+                        ? { ...item, quantity: item.quantity + packaging.quantity_per_unit }
+                        : item);
+                }
+
+                return [...items, {
+                    encrypted_id: packagingId,
+                    parent_cart_id: cartId,
+                    name: packaging.name,
+                    unit_name: "Emballage consigné",
+                    image: packaging.image_url,
+                    price: Number(packaging.deposit_amount),
+                    quantity: packaging.quantity_per_unit,
+                    quantity_per_product_unit: packaging.quantity_per_unit,
+                    is_packaging_line: true,
+                }];
+            }, next);
         });
     }
 
     function updateQuantity(id, quantity) {
-        setCart((current) => current.map((item) => item.encrypted_id === id ? { ...item, quantity: Math.max(1, Number(quantity) || 1) } : item));
+        setCart((current) => {
+            const selectedItem = current.find((item) => item.encrypted_id === id);
+            const nextQuantity = Math.max(selectedItem?.is_packaging_line ? 0 : 1, Math.floor(Number(quantity) || 0));
+            return current.map((item) => {
+                if (item.encrypted_id === id) return { ...item, quantity: nextQuantity };
+                if (item.is_packaging_line && item.parent_cart_id === id) {
+                    return { ...item, quantity: nextQuantity * item.quantity_per_product_unit };
+                }
+                return item;
+            });
+        });
+    }
+
+    function removeCartItem(itemToRemove) {
+        setCart((current) => current.filter((item) => item.encrypted_id !== itemToRemove.encrypted_id
+            && (itemToRemove.is_packaging_line || item.parent_cart_id !== itemToRemove.encrypted_id)));
     }
 
     function checkout() {
@@ -205,11 +257,11 @@ export function CashierCheckoutPage() {
                         <span className="min-w-0"><span className="block truncate text-sm font-semibold text-slate-900">{item.name}</span><span className="mt-0.5 block truncate text-xs text-slate-500">{item.phone || "Téléphone non renseigné"}</span></span>
                     </button>)}</div> : customerSearch.trim() && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">Aucun client trouvé.</p>}
                 </section>
-                <div className="flex items-center justify-between"><h2 className="text-lg font-semibold text-slate-950">Panier de vente</h2><div className="flex items-center gap-2"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900">{cart.reduce((sum, item) => sum + item.quantity, 0)} article(s)</span><button type="button" disabled={!cart.length} onClick={() => setCart([])} className="h-8 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40">Vider</button></div></div>
+                <div className="flex items-center justify-between"><h2 className="text-lg font-semibold text-slate-950">Panier de vente</h2><div className="flex items-center gap-2"><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900">{cart.filter((item) => !item.is_packaging_line).reduce((sum, item) => sum + item.quantity, 0)} article(s)</span><button type="button" disabled={!cart.length} onClick={() => setCart([])} className="h-8 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40">Vider</button></div></div>
                 <div className="overflow-x-auto rounded-xl border border-slate-200"><div className="min-w-[470px]"><div className="grid grid-cols-[minmax(130px,1fr)_64px_90px_100px_28px] gap-2 bg-slate-50 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><span>Article</span><span className="text-center">Qté</span><span className="text-right">PU (Ar)</span><span className="text-right">Montant (Ar)</span><span /></div>
-                    {cart.length === 0 ? <p className="px-3 py-9 text-center text-sm text-slate-500">Ajoutez des produits pour commencer.</p> : <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto">{cart.map((item) => <div key={item.encrypted_id} className="grid grid-cols-[minmax(130px,1fr)_64px_90px_100px_28px] items-center gap-2 px-3 py-2.5"><div className="flex min-w-0 items-center gap-2">{item.image ? <img src={item.image} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" /> : <div className="h-8 w-8 shrink-0 rounded-md bg-slate-100" />}<span className="truncate text-xs font-medium text-slate-800" title={`${item.name}${item.unit_name ? ` · ${item.unit_name}` : ""}`}>{item.name}{item.unit_name && <span className="block text-[10px] text-slate-500">{item.unit_name}</span>}</span></div><input aria-label={`Quantité ${item.name} ${item.unit_name ?? ""}`} type="number" min="1" value={item.quantity} onChange={(event) => updateQuantity(item.encrypted_id, event.target.value)} className="h-8 w-full rounded-md border border-slate-300 px-1 text-center text-xs" /><span className="text-right text-xs tabular-nums">{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(item.price)}</span><span className="text-right text-xs font-semibold tabular-nums">{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(item.price * item.quantity)}</span><button type="button" aria-label={`Retirer ${item.name}`} onClick={() => setCart((current) => current.filter((line) => line.encrypted_id !== item.encrypted_id))} className="rounded px-1 text-lg leading-6 text-rose-700">×</button></div>)}</div>}</div></div>
+                    {cart.length === 0 ? <p className="px-3 py-9 text-center text-sm text-slate-500">Ajoutez des produits pour commencer.</p> : <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto">{cart.map((item) => <div key={item.encrypted_id} className={`grid grid-cols-[minmax(130px,1fr)_64px_90px_100px_28px] items-center gap-2 px-3 py-2.5 ${item.is_packaging_line ? "bg-amber-50/50" : ""}`}><div className="flex min-w-0 items-center gap-2">{item.image ? <img src={item.image} alt={item.image_alt ?? ""} className="h-8 w-8 shrink-0 rounded-md object-cover" /> : <div className="h-8 w-8 shrink-0 rounded-md bg-slate-100" />}<span className="min-w-0 text-xs font-medium text-slate-800" title={`${item.name}${item.unit_name ? ` · ${item.unit_name}` : ""}`}><span className="block truncate">{item.name}</span>{item.unit_name && <span className={`block text-[10px] ${item.is_packaging_line ? "font-semibold text-amber-800" : "text-slate-500"}`}>{item.unit_name}</span>}</span></div><input aria-label={`Quantité ${item.name} ${item.unit_name ?? ""}`} type="number" min={item.is_packaging_line ? "0" : "1"} step="1" value={item.quantity} onChange={(event) => updateQuantity(item.encrypted_id, event.target.value)} className="h-8 w-full rounded-md border border-slate-300 px-1 text-center text-xs" /><span className="text-right text-xs tabular-nums">{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(item.price)}</span><span className="text-right text-xs font-semibold tabular-nums">{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(item.price * item.quantity)}</span><button type="button" aria-label={`Retirer ${item.name}`} onClick={() => removeCartItem(item)} className="rounded px-1 text-lg leading-6 text-rose-700">×</button></div>)}</div>}</div></div>
                 <div className="space-y-3 border-t border-slate-200 pt-4"><div className="flex justify-between text-sm"><span className="text-slate-600">Sous-total</span><span>{money(subtotal)}</span></div><label className="flex items-center justify-between gap-3 text-sm"><span className="text-slate-600">Remise</span><input aria-label="Remise" type="number" min="0" max={subtotal} value={discount} onChange={(event) => setDiscount(event.target.value)} className="h-9 w-28 rounded-lg border border-slate-300 px-2 text-right" /></label><label className="flex items-center justify-between gap-3 text-sm"><span className="text-slate-600">TVA</span><select value={vatRate} onChange={(event) => setVatRate(event.target.value)} className="h-9 rounded-lg border border-slate-300 bg-white px-2"><option value="0">0 %</option><option value="20">20 %</option></select></label><div className="flex justify-between text-sm"><span className="text-slate-600">Montant TVA</span><span>{money(tax)}</span></div><div className="flex justify-between border-t border-slate-200 pt-3 font-bold text-slate-950"><span>Total à payer</span><span>{money(total)}</span></div></div>
-                <div className="grid gap-3 sm:grid-cols-2"><section className="rounded-xl border border-slate-200 p-3"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Détail par nature</h3><div className="mt-3 space-y-2 text-xs"><div className="flex justify-between gap-2"><span>Produit</span><span className="font-semibold tabular-nums">{money(subtotal)}</span></div><div className="flex justify-between gap-2"><span>Consignations (emballages)</span><span className="font-semibold tabular-nums">{money(0)}</span></div></div></section><section className="rounded-xl border border-slate-200 p-3"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Consignes</h3><div className="mt-3 space-y-2 text-xs"><div className="flex justify-between gap-2"><span>Consignation client</span><span className="font-semibold tabular-nums">{money(0)}</span></div><div className="flex justify-between gap-2"><span>Consigné encaissés</span><span className="font-semibold tabular-nums">{money(0)}</span></div><div className="flex justify-between gap-2"><span>Consigné à restituer</span><span className="font-semibold tabular-nums">{money(0)}</span></div><div className="flex justify-between gap-2 border-t border-slate-100 pt-2"><span>Solde consigne</span><span className="font-semibold tabular-nums">{money(0)}</span></div></div></section></div>
+                <section className="rounded-xl border border-slate-200 p-3"><h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Détail par nature</h3><div className="mt-3 space-y-2 text-xs"><div className="flex justify-between gap-2"><span>Produit</span><span className="font-semibold tabular-nums">{money(productSubtotal)}</span></div><div className="flex justify-between gap-2"><span>Consignations (emballages)</span><span className="font-semibold tabular-nums">{money(consignmentTotal)}</span></div></div></section>
                 <section className="space-y-2"><h3 className="text-sm font-medium text-slate-700">Moyen de paiement</h3>{methods.length ? <div className="grid grid-cols-2 gap-2">{methods.map((item) => <button key={item.encrypted_id} type="button" aria-pressed={methodId === item.encrypted_id} onClick={() => setMethodId(item.encrypted_id)} className={`flex min-h-16 items-center gap-3 rounded-xl border px-3 py-2 text-left transition ${methodId === item.encrypted_id ? "border-emerald-700 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-700" : "border-slate-200 text-slate-700 hover:border-emerald-300"}`}><span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-lg font-semibold shadow-sm">{paymentIcon(item)}</span><span className="text-xs font-semibold leading-4">{item.name}</span></button>)}</div> : <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">Aucun moyen de paiement disponible.</p>}</section>
                 <label className="block space-y-1.5 text-sm font-medium text-slate-700">Montant reçu<input type="number" min="0" step="0.01" value={received} onChange={(event) => setReceived(event.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3" /></label>
                 <div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Montant total</p><p className="mt-1 font-semibold">{money(total)}</p></div><div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-800">Montant rendu</p><p className="mt-1 font-semibold text-emerald-950">{money(change)}</p></div></div>

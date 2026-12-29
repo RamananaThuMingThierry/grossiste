@@ -86,7 +86,7 @@ class CategoryManagementRepository implements CategoryManagementInterface
     {
         return Product::query()
             ->select('products.id', 'products.category_id', 'products.base_unit_id', 'products.code', 'products.name', 'products.image', 'products.is_active', 'products.created_at')
-            ->with(['category:id,name,parent_id,code', 'category.parent:id,name,parent_id,code', 'primaryImage:id,product_id,path,disk,alt_text', 'baseUnit:id,name,symbol', 'baseProductUnit:id,product_id', 'baseProductUnit.price', 'productUnits.unit:id,name,symbol', 'productUnits.price', 'productUnits.previewImage:id,product_id,product_unit_id,path,disk,alt_text,is_primary,sort_order'])
+            ->with(['category:id,name,parent_id,code', 'category.parent:id,name,parent_id,code', 'primaryImage:id,product_id,path,disk,alt_text', 'baseUnit:id,name,symbol', 'baseProductUnit:id,product_id', 'baseProductUnit.price', 'productUnits.unit:id,name,symbol', 'productUnits.price', 'productUnits.previewImage:id,product_id,product_unit_id,path,disk,alt_text,is_primary,sort_order', 'productPackagings.packaging'])
             ->when(isset($filters['status']), fn (Builder $query): Builder => $query->where('products.is_active', $filters['status'] === 'active'))
             ->when(isset($filters['date_from']), fn (Builder $query): Builder => $query->whereDate('products.created_at', '>=', $filters['date_from']))
             ->when(isset($filters['date_to']), fn (Builder $query): Builder => $query->whereDate('products.created_at', '<=', $filters['date_to']))

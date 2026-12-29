@@ -724,6 +724,22 @@ class CategoryManagementController extends Controller
                     'is_default' => $unit->is_default,
                 ])
                 ->values(),
+            'packagings' => $product->productPackagings
+                ->filter(fn (ProductPackaging $association): bool => $association->is_active
+                    && $association->packaging !== null
+                    && $association->packaging->is_active
+                    && ! $association->packaging->trashed())
+                ->map(fn (ProductPackaging $association): array => [
+                    'encrypted_id' => $association->encrypted_id,
+                    'name' => $association->packaging->name,
+                    'image_url' => $association->packaging->image
+                        ? Storage::disk('public')->url($association->packaging->image)
+                        : null,
+                    'quantity_per_packaging' => $association->quantity_per_packaging,
+                    'is_deposit_required' => $association->packaging->is_deposit_required,
+                    'deposit_amount' => $association->packaging->deposit_amount,
+                ])
+                ->values(),
             'category' => $product->category ? [
                 ...$product->category->only(['encrypted_id', 'name']),
                 'code' => $product->category->code,
